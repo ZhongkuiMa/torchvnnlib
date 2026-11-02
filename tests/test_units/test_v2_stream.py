@@ -33,6 +33,37 @@ def test_streamed_query_matches_official_owned_ir(tmp_path):
     assert streamed.branch_input_domains[0].bound_at(0).comparator is VNNLibComparator.GE
 
 
+@pytest.mark.parametrize(
+    ("dtype", "input_constraint", "output_constraint"),
+    [
+        ("float32", "(<= X[0,1] 1.2500)", "(!= Y[0] -0.0)"),
+        ("real", "(> -2.500 X[1,0])", "(== 3.000 Y[0])"),
+        ("float32", "(== X[1,1] 0.125)", "(< Y[0] 4.500)"),
+        ("real", "(>= X[0,0] -0.000)", "(<= 1.000 Y[0])"),
+    ],
+)
+def test_streamed_comparison_boundaries_match_official_owned_ir(
+    tmp_path,
+    dtype,
+    input_constraint,
+    output_constraint,
+):
+    text = f"""(vnnlib-version <2.0>)
+(declare-network f
+  (declare-input X {dtype} [2,2])
+  (declare-output Y {dtype} [1]))
+(assert (or (and {input_constraint} {output_constraint})))
+"""
+    source = tmp_path / "comparison.vnnlib"
+    source.write_text(text, encoding="utf-8")
+
+    streamed = TorchVNNLIB.parse_query(source)
+    official = TorchVNNLIB.parse_query(lines=text.splitlines(keepends=True))
+
+    assert streamed.parse_backend is VNNLibParseBackend.CANONICAL_STREAM
+    assert replace(streamed, parse_backend=VNNLibParseBackend.OFFICIAL_AST) == official
+
+
 def test_streaming_path_does_not_call_official_parser(tmp_path, monkeypatch):
     source = tmp_path / "canonical.vnnlib"
     source.write_text(CANONICAL_QUERY, encoding="utf-8")
@@ -85,6 +116,18 @@ def test_noncanonical_file_falls_back_to_official_parser(tmp_path, monkeypatch):
 
     assert calls == 1
     assert query.parse_backend is VNNLibParseBackend.OFFICIAL_AST
+
+
+def test_input_not_equal_falls_back_without_losing_query_semantics(tmp_path):
+    text = CANONICAL_QUERY.replace("(<= 0.0 X[0])", "(!= X[0] 0.0)", 1)
+    source = tmp_path / "input_not_equal.vnnlib"
+    source.write_text(text, encoding="utf-8")
+
+    query = TorchVNNLIB.parse_query(source)
+    official = TorchVNNLIB.parse_query(lines=text.splitlines(keepends=True))
+
+    assert query.parse_backend is VNNLibParseBackend.OFFICIAL_AST
+    assert query == official
 
 
 @pytest.mark.parametrize(
