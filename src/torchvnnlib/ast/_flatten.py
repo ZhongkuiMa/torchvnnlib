@@ -167,6 +167,7 @@ def flatten(expr: Expr) -> And:
     """Flatten expression tree into normalized and-or form.
 
     We only support the following types of expressions:
+
     (1) (and ...input constraints... ...output constraints...)
     (2) (and ...input constraints... (or ...output constraints...))
     (3) (and (or ...input constraints...) ...output constraints...)
@@ -174,8 +175,7 @@ def flatten(expr: Expr) -> And:
     (5) (or
             (and ...input constraints... ...output constraints...)
             (and ...input constraints... ...output constraints...)
-            ...
-        ).
+            ...)
 
     We aim to convert the above expressions to a list of expressions,
     Each such expression has the form of:

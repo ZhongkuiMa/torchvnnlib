@@ -43,7 +43,7 @@ _logger = logging.getLogger(__name__)
 
 
 def _classify_var_presence(stripped: str) -> tuple[bool, bool, bool]:
-    """Check stripped line for X_ / Y_ and return ``(is_input, is_output, is_mixed)``."""
+    """Check stripped line for ``X_`` / ``Y_`` and return ``(is_input, is_output, is_mixed)``."""
     has_x = "X_" in stripped
     has_y = "Y_" in stripped
     return has_x and not has_y, has_y and not has_x, has_x and has_y
