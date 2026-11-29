@@ -110,17 +110,18 @@ def _parse_expr(tokens: deque[str], depth: int) -> Expr:
                     args.append(_parse_expr(tokens, depth + 1))
                 _pop_closing_paren(tokens, f"{op} expression")
                 return op_class(args)  # type: ignore[call-arg]
-            # Binary operator. Optional extra parens around the operand pair.
-            if tokens and tokens[0] == "(":
-                tokens.popleft()
-                a = _parse_expr(tokens, depth + 1)
-                b = _parse_expr(tokens, depth + 1)
-                _pop_closing_paren(tokens, f"parenthesized {op} operands")
-            else:
-                a = _parse_expr(tokens, depth + 1)
-                b = _parse_expr(tokens, depth + 1)
+            args = []
+            while tokens and tokens[0] != ")":
+                args.append(_parse_expr(tokens, depth + 1))
             _pop_closing_paren(tokens, f"{op} expression")
-            return op_class(a, b)  # type: ignore[call-arg]
+            if op == "-" and len(args) == 1:
+                if isinstance(args[0], Cst):
+                    return Cst(-args[0].value)
+                return Sub(Cst(0.0), args[0])
+            if len(args) != 2:
+                expected = "one or two" if op == "-" else "two"
+                raise ValueError(f"Operator {op!r} expects {expected} operands, got {len(args)}.")
+            return op_class(args[0], args[1])  # type: ignore[call-arg]
         raise ValueError(f"Unknown operator: {op}")
 
     # Numeric literal first, then identifier.

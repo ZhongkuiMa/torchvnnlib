@@ -55,12 +55,13 @@ class TestNumpyBackendBasics:
                 lines=[
                     "(declare-const X_0 Real)\\n",
                     "(declare-const Y_0 Real)\\n",
-                    "(assert (>= X_0 0.0))\\n",
+                    "(assert (>= X_0 (- 1.0)))\\n",
                     "(assert (<= X_0 1.0))\\n",
                     "(assert (<= Y_0 0.5))\\n",
                 ]
             )
             assert properties
+            assert properties[0][0][0][0, 0] == -1.0
             assert "torch" not in sys.modules
             """
         )

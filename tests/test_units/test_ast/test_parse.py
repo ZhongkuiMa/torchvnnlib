@@ -156,6 +156,26 @@ class TestParseComplexExpressions:
         assert isinstance(result, Sub)
         assert result.has_output_vars is True
 
+    @pytest.mark.parametrize(
+        ("tokens", "expected"),
+        [
+            pytest.param(deque(["(", "-", "1.0", ")"]), Cst(-1.0), id="constant"),
+            pytest.param(
+                deque(["(", "-", "X_0", ")"]),
+                Sub(Cst(0.0), Var("X_0")),
+                id="variable",
+            ),
+            pytest.param(
+                deque(["(", "-", "(", "+", "X_0", "1.0", ")", ")"]),
+                Sub(Cst(0.0), Add([Var("X_0"), Cst(1.0)])),
+                id="nested_expression",
+            ),
+        ],
+    )
+    def test_parse_normalizes_unary_minus_to_legacy_ast(self, tokens, expected):
+        """Unary minus remains linear in the legacy binary AST."""
+        assert _parse_tokens(tokens) == expected
+
     def test_parse_nested_and_with_constraints(self):
         """Test parsing AND with two constraints."""
         # (and (<= X_0 1.0) (>= X_0 0.0))
@@ -389,6 +409,22 @@ class TestParseErrorHandling:
         tokens = deque(["(", "<=", "X_0", "1.0", ")", "X_1"])
 
         with pytest.raises(ValueError, match="Unexpected trailing tokens"):
+            _parse_tokens(tokens)
+
+    @pytest.mark.parametrize(
+        "tokens",
+        [
+            pytest.param(deque(["(", "-", ")"]), id="zero_operand_subtraction"),
+            pytest.param(
+                deque(["(", "-", "X_0", "1.0", "2.0", ")"]),
+                id="three_operand_subtraction",
+            ),
+            pytest.param(deque(["(", "*", "X_0", ")"]), id="unary_multiplication"),
+        ],
+    )
+    def test_parse_rejects_fixed_operator_with_unsupported_arity(self, tokens):
+        """Fixed-arity operators reject missing or surplus operands."""
+        with pytest.raises(ValueError, match="expects"):
             _parse_tokens(tokens)
 
     # [REVIEW] Deleted: test_parse_assert_statement (merged into test_parse_binary_operators_basic)
