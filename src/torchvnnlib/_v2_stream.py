@@ -266,6 +266,7 @@ def _comparison(
 
 
 def _query(tokens: _TokenStream) -> VNNLibQuery:
+    """Parse the supported canonical streaming subset into one owned query."""
     tokens.expect("(")
     tokens.expect("vnnlib-version")
     tokens.expect("<")

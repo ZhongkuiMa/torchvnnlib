@@ -159,6 +159,7 @@ def _encode_query(query: VNNLibQuery) -> dict[str, Any]:
 
 
 def _decode_query(data: dict[str, Any]) -> VNNLibQuery:
+    """Decode one schema-validated payload into the owned immutable query model."""
     networks = tuple(
         VNNLibNetwork(
             name=str(item["name"]),
@@ -217,7 +218,13 @@ def _decode_query(data: dict[str, Any]) -> VNNLibQuery:
 
 
 def dump_query(query: VNNLibQuery, path: str | Path, *, source_sha256: str | None = None) -> None:
-    """Atomically serialize a query without executable object formats."""
+    """Atomically serialize a query without executable object formats.
+
+    :param query: Owned immutable query to encode.
+    :param path: Destination JSON document.
+    :param source_sha256: Optional digest binding the cache to source VNN-LIB bytes.
+    :return: None after the destination has been atomically replaced.
+    """
     encoded = _encode_query(query)
     payload = json.dumps(encoded, sort_keys=True, separators=(",", ":")).encode()
     document = {
@@ -245,7 +252,13 @@ def dump_query(query: VNNLibQuery, path: str | Path, *, source_sha256: str | Non
 
 
 def load_query(path: str | Path, *, expected_source_sha256: str | None = None) -> VNNLibQuery:
-    """Load and validate a safe query document."""
+    """Load and validate a safe query document.
+
+    :param path: Query-cache JSON document.
+    :param expected_source_sha256: Optional source digest that the cache must contain.
+    :return: Decoded owned query.
+    :raises VNNLibQueryCodecError: If schema, dependency identity, digest, or payload is invalid.
+    """
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
         if document["schema"] != _SCHEMA or document["schema_version"] != _SCHEMA_VERSION:

@@ -38,7 +38,11 @@ _BOUND_RECORD = Struct("<IIIIB")
 
 @dataclass(frozen=True, slots=True, order=True)
 class VNNLibVersion:
-    """A parsed VNN-LIB language version."""
+    """A parsed VNN-LIB language version.
+
+    :param major: Major language-version component.
+    :param minor: Minor language-version component.
+    """
 
     major: int
     minor: int
@@ -65,7 +69,15 @@ class VNNLibParseBackend(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class VNNLibTensor:
-    """One tensor declared by a VNN-LIB network interface."""
+    """One tensor declared by a VNN-LIB network interface.
+
+    :param name: VNN-LIB declaration name used by expressions.
+    :param network_name: Name of the owning network declaration.
+    :param kind: Interface role of the tensor.
+    :param dtype: Declared element type spelling.
+    :param shape: Concrete declared tensor dimensions.
+    :param onnx_name: Optional corresponding ONNX tensor name.
+    """
 
     name: str
     network_name: str
@@ -77,7 +89,15 @@ class VNNLibTensor:
 
 @dataclass(frozen=True, slots=True)
 class VNNLibNetwork:
-    """A network declaration and its ordered tensor interface."""
+    """A network declaration and its ordered tensor interface.
+
+    :param name: Unique network declaration name.
+    :param inputs: Input tensors in declaration order.
+    :param hidden: Hidden tensors in declaration order.
+    :param outputs: Output tensors in declaration order.
+    :param equal_to: Optional network name required to be equal.
+    :param isomorphic_to: Optional network name required to be isomorphic.
+    """
 
     name: str
     inputs: tuple[VNNLibTensor, ...]
@@ -89,7 +109,11 @@ class VNNLibNetwork:
 
 @dataclass(frozen=True, slots=True)
 class VNNLibConstant:
-    """A numeric literal, retaining both its value and source spelling."""
+    """A numeric literal, retaining both its value and source spelling.
+
+    :param value: Parsed numeric value.
+    :param lexeme: Exact source spelling retained for round trips.
+    """
 
     value: int | float
     lexeme: str
@@ -97,7 +121,11 @@ class VNNLibConstant:
 
 @dataclass(frozen=True, slots=True)
 class VNNLibVariable:
-    """A scalar tensor element reference."""
+    """A scalar tensor element reference.
+
+    :param tensor: Declared tensor that owns the element.
+    :param indices: Element indices in tensor-axis order.
+    """
 
     tensor: VNNLibTensor
     indices: tuple[int, ...]
@@ -105,21 +133,31 @@ class VNNLibVariable:
 
 @dataclass(frozen=True, slots=True)
 class VNNLibNegate:
-    """Arithmetic negation."""
+    """Arithmetic negation.
+
+    :param expression: Expression whose value is negated.
+    """
 
     expression: VNNLibExpression
 
 
 @dataclass(frozen=True, slots=True)
 class VNNLibAdd:
-    """N-ary addition."""
+    """N-ary addition.
+
+    :param expressions: Ordered operands to sum.
+    """
 
     expressions: tuple[VNNLibExpression, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class VNNLibSubtract:
-    """N-ary subtraction with one head and zero or more trailing operands."""
+    """N-ary subtraction with one head and zero or more trailing operands.
+
+    :param head: Initial expression from which remaining operands are subtracted.
+    :param rest: Ordered trailing operands.
+    """
 
     head: VNNLibExpression
     rest: tuple[VNNLibExpression, ...]
@@ -127,7 +165,10 @@ class VNNLibSubtract:
 
 @dataclass(frozen=True, slots=True)
 class VNNLibMultiply:
-    """N-ary multiplication."""
+    """N-ary multiplication.
+
+    :param expressions: Ordered operands to multiply.
+    """
 
     expressions: tuple[VNNLibExpression, ...]
 
@@ -150,7 +191,12 @@ class VNNLibComparator(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class VNNLibConstraint:
-    """One atomic comparison in a DNF branch."""
+    """One atomic comparison in a DNF branch.
+
+    :param comparator: Comparison operator between the expressions.
+    :param lhs: Left-hand expression.
+    :param rhs: Right-hand expression.
+    """
 
     comparator: VNNLibComparator
     lhs: VNNLibExpression
@@ -349,7 +395,15 @@ def _pack_input_domain(
 
 @dataclass(frozen=True, slots=True)
 class VNNLibCapabilities:
-    """Structural features present in a query."""
+    """Structural features present in a query.
+
+    :param has_hidden: Whether any network declares hidden tensors.
+    :param has_multiple_networks: Whether the query declares more than one network.
+    :param has_multiple_inputs: Whether any network exposes multiple inputs.
+    :param has_multiple_outputs: Whether any network exposes multiple outputs.
+    :param has_nonlinear: Whether any constraint contains nonlinear arithmetic.
+    :param has_strict_comparisons: Whether any constraint uses ``<`` or ``>``.
+    """
 
     has_hidden: bool
     has_multiple_networks: bool
@@ -361,7 +415,16 @@ class VNNLibCapabilities:
 
 @dataclass(frozen=True, slots=True)
 class VNNLibQuery:
-    """A VNN-LIB 2.0 query independent from the upstream parser AST."""
+    """A VNN-LIB 2.0 query independent from the upstream parser AST.
+
+    :param version: Parsed language version.
+    :param networks: Network declarations in source order.
+    :param branches: Output-property constraints in disjunctive normal form.
+    :param capabilities: Structural feature summary derived during parsing.
+    :param global_input_domain: Input bounds shared by every branch.
+    :param branch_input_domains: Optional branch-local input domains aligned with ``branches``.
+    :param parse_backend: Parser implementation that produced the query.
+    """
 
     version: VNNLibVersion
     networks: tuple[VNNLibNetwork, ...]
