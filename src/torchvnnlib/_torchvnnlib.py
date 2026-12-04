@@ -113,7 +113,7 @@ def _write_property(
 
     save = partial(_save_property_file, backend=backend)
     with ThreadPoolExecutor() as executor:
-        executor.map(save, and_properties, or_folder_paths)
+        list(executor.map(save, and_properties, or_folder_paths))
 
 
 def _validate_fast_properties(

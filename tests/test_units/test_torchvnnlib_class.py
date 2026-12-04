@@ -424,6 +424,19 @@ class TestTorchVNNLIBPropertySaving:
             default_output = Path(tmpdir) / "test"
             assert default_output.exists()
 
+    def test_save_failure_is_reported(self, temp_vnnlib_simple, monkeypatch):
+        """A worker serialization failure must reach the caller."""
+        converter = TorchVNNLIB(output_format="numpy")
+
+        def fail_save(_data, _file_path):
+            raise OSError("serialization failed")
+
+        monkeypatch.setattr(converter.backend, "save", fail_save)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = str(Path(tmpdir) / "output")
+            with pytest.raises(OSError, match="serialization failed"):
+                converter.convert(temp_vnnlib_simple, output_path)
+
 
 class TestTorchVNNLIBProcessorVariations:
     """Test different processor execution branches."""
