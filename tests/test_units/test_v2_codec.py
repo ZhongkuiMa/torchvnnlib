@@ -1,4 +1,5 @@
 import json
+import multiprocessing
 
 import pytest
 
@@ -113,6 +114,53 @@ def test_isolated_parser_rejects_ambiguous_cache_location(tmp_path):
             cache_path=tmp_path / "query.json",
             cache_dir=tmp_path / "cache",
         )
+
+
+def test_isolated_parser_rejects_nonpositive_timeout(tmp_path):
+    source = tmp_path / "property.vnnlib"
+    source.write_text(QUERY, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must be positive"):
+        TorchVNNLIB.parse_query_isolated(source, timeout_seconds=0)
+
+
+def test_isolated_parser_terminates_timed_out_worker(tmp_path, monkeypatch):
+    source = tmp_path / "property.vnnlib"
+    source.write_text(QUERY, encoding="utf-8")
+
+    class Process:
+        sentinel = object()
+        exitcode = None
+        terminated = False
+
+        def start(self):
+            pass
+
+        def terminate(self):
+            self.terminated = True
+            self.exitcode = -15
+
+        def join(self):
+            pass
+
+    process = Process()
+
+    class Context:
+        @staticmethod
+        def Pipe(duplex):  # noqa: N802 - mirror multiprocessing context API
+            return multiprocessing.Pipe(duplex=duplex)
+
+        @staticmethod
+        def Process(*, target, args):  # noqa: N802 - mirror multiprocessing context API
+            return process
+
+    monkeypatch.setattr(isolated_module.multiprocessing, "get_context", lambda _mode: Context())
+    monkeypatch.setattr(isolated_module, "wait", lambda _objects, timeout: [])
+
+    with pytest.raises(TimeoutError, match=r"exceeded 0\.01 seconds"):
+        TorchVNNLIB.parse_query_isolated(source, timeout_seconds=0.01)
+
+    assert process.terminated
 
 
 def test_isolated_worker_reports_write_failures_without_error_file(monkeypatch):

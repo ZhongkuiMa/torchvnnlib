@@ -252,12 +252,14 @@ class TorchVNNLIB:
         *,
         cache_path: str | Path | None = None,
         cache_dir: str | Path | None = None,
+        timeout_seconds: float = 300.0,
     ) -> VNNLibQuery:
         """Parse VNN-LIB 2.0 in a disposable process with an optional safe cache."""
         return parse_query_isolated(
             vnnlib_path,
             cache_path=cache_path,
             cache_dir=cache_dir,
+            timeout_seconds=timeout_seconds,
         )
 
     def _process_by_type(

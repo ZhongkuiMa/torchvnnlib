@@ -9,8 +9,9 @@ import hashlib
 import multiprocessing
 import tempfile
 import traceback
+from contextlib import suppress
 from importlib.metadata import version as distribution_version
-from multiprocessing.connection import Connection
+from multiprocessing.connection import Connection, wait
 from pathlib import Path
 
 from torchvnnlib._query import VNNLibQuery
@@ -58,6 +59,7 @@ def parse_query_isolated(
     *,
     cache_path: str | Path | None = None,
     cache_dir: str | Path | None = None,
+    timeout_seconds: float = 300.0,
 ) -> VNNLibQuery:
     """Parse a file in a spawned process and optionally maintain a safe cache.
 
@@ -68,12 +70,16 @@ def parse_query_isolated(
     :param path: Property file to parse in the child process.
     :param cache_path: Optional explicit cache entry path.
     :param cache_dir: Optional directory for a content-addressed cache entry.
+    :param timeout_seconds: Maximum worker runtime before termination.
     :return: Parsed query loaded from the worker output or a valid cache entry.
-    :raises ValueError: When both cache location forms are supplied.
+    :raises ValueError: When cache locations conflict or the timeout is not positive.
     :raises RuntimeError: When the isolated parser process fails.
+    :raises TimeoutError: When the isolated parser exceeds the worker timeout.
     """
     if cache_path is not None and cache_dir is not None:
         raise ValueError("cache_path and cache_dir are mutually exclusive")
+    if timeout_seconds <= 0:
+        raise ValueError("timeout_seconds must be positive")
     source = Path(path)
     source_sha256 = _source_digest(source)
     cache = (
@@ -102,13 +108,21 @@ def parse_query_isolated(
         )
         process.start()
         error_sender.close()
+        ready = wait((error_receiver, process.sentinel), timeout=timeout_seconds)
+        if not ready:
+            process.terminate()
+            process.join()
+            error_receiver.close()
+            raise TimeoutError(f"Isolated VNN-LIB parsing exceeded {timeout_seconds:g} seconds")
+        detail = None
+        if error_receiver in ready:
+            with suppress(EOFError):
+                detail = error_receiver.recv()
         process.join()
         if process.exitcode != 0:
-            detail = (
-                error_receiver.recv()
-                if error_receiver.poll()
-                else f"worker exited with code {process.exitcode}"
-            )
+            if detail is None and error_receiver.poll():
+                detail = error_receiver.recv()
+            detail = detail or f"worker exited with code {process.exitcode}"
             error_receiver.close()
             raise RuntimeError(f"Isolated VNN-LIB parsing failed:\n{detail}")
         error_receiver.close()
