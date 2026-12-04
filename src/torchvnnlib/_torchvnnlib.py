@@ -474,7 +474,11 @@ class TorchVNNLIB:
         :param target_folder_path: Output directory path.
         :param lines: In-memory VNNLIB lines (skip file read).
         :param overwrite: Replace an existing snapshot transactionally.
+
+        :raises ValueError: If in-memory input has no explicit output directory.
         """
+        if lines is not None and target_folder_path is None:
+            raise ValueError("target_folder_path is required when converting in-memory lines")
         t_start = time.perf_counter()
         properties = self.parse(vnnlib_path, lines=lines)
         target_path = (

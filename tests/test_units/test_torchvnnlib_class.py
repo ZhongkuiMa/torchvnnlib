@@ -670,6 +670,22 @@ class TestTorchVNNLIBVerboseProcessing:
 class TestTorchVNNLIBExceptionHandling:
     """Test exception handling in type processors."""
 
+    def test_in_memory_convert_requires_explicit_target(self):
+        """In-memory conversion rejects an undefined publication destination."""
+        converter = TorchVNNLIB(output_format="numpy", use_parallel=False)
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            "(assert (>= X_0 0.0))",
+            "(assert (<= X_0 1.0))",
+            "(assert (>= Y_0 0.0))",
+        ]
+
+        with pytest.raises(ValueError, match="target_folder_path is required"):
+            converter.convert(lines=lines)
+
+        assert not converter.conversion_stats
+
     @pytest.mark.parametrize("detect_fast_type", [True, False], ids=["fast", "ast"])
     @pytest.mark.parametrize(
         "assertions",
