@@ -764,6 +764,32 @@ class TestTorchVNNLIBExceptionHandling:
         with pytest.raises(ValueError, match="Contradictory input bounds"):
             converter.parse(lines=lines)
 
+    @pytest.mark.parametrize("detect_fast_type", [True, False], ids=["fast", "ast"])
+    @pytest.mark.parametrize(
+        "assertions",
+        [
+            ("(assert (>= X_0 0.0))", "(assert (<= X_0 1e309))"),
+            ("(assert (>= X_0 -1e309))", "(assert (<= X_0 0.0))"),
+        ],
+        ids=["positive_overflow", "negative_overflow"],
+    )
+    def test_non_finite_input_bounds_fail_closed(self, detect_fast_type, assertions):
+        """Finite source literals that overflow float64 cannot widen the domain."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            *assertions,
+            "(assert (>= Y_0 0.0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=detect_fast_type,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        with pytest.raises(ValueError, match="Non-finite input bounds"):
+            converter.parse(lines=lines)
+
     def test_fallback_on_invalid_type_detection(self, temp_vnnlib_simple, capsys):
         """Test fallback to AST when type processor raises exception."""
         converter = TorchVNNLIB(verbose=True, detect_fast_type=True)

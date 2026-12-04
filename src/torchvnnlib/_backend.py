@@ -93,6 +93,14 @@ class Backend(ABC):
         """
 
     @abstractmethod
+    def isfinite(self, arr: TensorLike) -> TensorLike:
+        """Check for finite values.
+
+        :param arr: Input array.
+        :return: Boolean array.
+        """
+
+    @abstractmethod
     def where(self, condition: TensorLike) -> tuple[TensorLike, ...]:
         """Find where condition is True.
 
@@ -207,6 +215,15 @@ class TorchBackend(Backend):
         tensor = arr if isinstance(arr, self._torch.Tensor) else self._torch.tensor(arr)
         return cast(TensorLike, self._torch.isnan(tensor))
 
+    def isfinite(self, arr: TensorLike) -> TensorLike:
+        """Element-wise finite-value check via ``torch.isfinite``.
+
+        :param arr: Input tensor or array-like.
+        :return: Boolean ``torch.Tensor`` with ``True`` at finite positions.
+        """
+        tensor = arr if isinstance(arr, self._torch.Tensor) else self._torch.tensor(arr)
+        return cast(TensorLike, self._torch.isfinite(tensor))
+
     def where(self, condition: TensorLike) -> tuple[TensorLike, ...]:
         """Return indices where *condition* is ``True`` via ``torch.where``.
 
@@ -286,6 +303,14 @@ class NumpyBackend(Backend):
         :return: Boolean ``np.ndarray`` with ``True`` at NaN positions.
         """
         return np.isnan(arr)
+
+    def isfinite(self, arr: TensorLike) -> TensorLike:
+        """Element-wise finite-value check via ``np.isfinite``.
+
+        :param arr: Input array.
+        :return: Boolean ``np.ndarray`` with ``True`` at finite positions.
+        """
+        return np.isfinite(arr)
 
     def where(self, condition: TensorLike) -> tuple[TensorLike, ...]:
         """Return indices where *condition* is ``True`` via ``np.where``.

@@ -46,6 +46,17 @@ def validate_input_bounds(input_bounds: TensorLike, backend: Backend) -> None:
         nan_indices = backend.where(backend.isnan(input_bounds))
         indices_list = list(zip(nan_indices[0].tolist(), nan_indices[1].tolist(), strict=False))
         raise ValueError(f"Missing input bounds at indices: {indices_list}")
+    finite = backend.isfinite(input_bounds)
+    if not finite.all():
+        non_finite_indices = backend.where(~finite)
+        indices_list = list(
+            zip(
+                non_finite_indices[0].tolist(),
+                non_finite_indices[1].tolist(),
+                strict=False,
+            )
+        )
+        raise ValueError(f"Non-finite input bounds at indices: {indices_list}")
     contradictory = input_bounds[:, 0] > input_bounds[:, 1]
     if contradictory.any():
         indices = backend.where(contradictory)[0].tolist()
