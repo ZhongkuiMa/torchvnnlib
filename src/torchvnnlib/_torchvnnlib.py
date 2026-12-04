@@ -128,6 +128,10 @@ def _publish_property_snapshot(
 ) -> None:
     """Publish an exact snapshot, rolling back replacement failures."""
     target_path.parent.mkdir(parents=True, exist_ok=True)
+    if target_path.is_symlink() or (target_path.exists() and not target_path.is_dir()):
+        raise FileExistsError(
+            f"Conversion target must be a directory snapshot, not a file or symlink: {target_path}"
+        )
     lock_path = target_path.with_name(f".{target_path.name}.lock")
     lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     stage_path: Path | None = None

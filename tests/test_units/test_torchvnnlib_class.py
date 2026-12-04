@@ -450,6 +450,27 @@ class TestTorchVNNLIBPropertySaving:
 
         assert (target / "old.txt").read_text() == "old"
 
+    @pytest.mark.parametrize("kind", ["file", "symlink"])
+    def test_overwrite_rejects_non_directory_target(self, temp_vnnlib_simple, tmp_path, kind):
+        """Overwrite cannot replace an unrelated file or follow a symlink."""
+        target = tmp_path / "snapshot"
+        original = tmp_path / "original.txt"
+        original.write_text("keep me")
+        if kind == "file":
+            target.write_text("keep me")
+        else:
+            target.symlink_to(original)
+
+        with pytest.raises(FileExistsError, match="directory snapshot"):
+            TorchVNNLIB().convert(temp_vnnlib_simple, str(target), overwrite=True)
+
+        if kind == "file":
+            assert target.read_text() == "keep me"
+        else:
+            assert target.is_symlink()
+            assert target.read_text() == "keep me"
+        assert not list(tmp_path.glob(".snapshot.backup-*"))
+
     def test_overwrite_replaces_the_entire_snapshot(self, temp_vnnlib_simple, tmp_path):
         """Explicit replacement cannot retain stale files from an older conversion."""
         target = tmp_path / "output"
