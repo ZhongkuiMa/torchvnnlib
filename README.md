@@ -12,7 +12,7 @@ the general-language authority.
 ```bash
 git clone https://github.com/ZhongkuiMa/torchvnnlib.git
 cd torchvnnlib
-pip install -e ".[dev]"
+pip install -e ".[dev,torch]"
 ```
 
 Requirements: Python 3.11+, numpy. Optional: torch (install with `pip install -e ".[torch]"`).

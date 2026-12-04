@@ -13,7 +13,7 @@ Shared conventions (imports, formatting, docstrings) are in the root [CONTRIBUTI
 
 ```bash
 cd torchvnnlib
-pip install -e ".[dev]"
+pip install -e ".[dev,torch]"
 pre-commit install
 ```
 
