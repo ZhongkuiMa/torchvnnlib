@@ -221,6 +221,8 @@ saving, and stacking operations used by the conversion pipeline.
 | 9.4 | Shared utilities in `_fast_type/_utils.py` — common tensor operations used by 2+ processors | ☐ |
 | 9.5 | `VNNLIBType` enum in `_fast_type/_enums.py` defines the 5 type constants | ☐ |
 | 9.6 | `@unique` decorator on the `VNNLIBType` enum | ☐ |
+| 9.7 | Fast processors are exact-or-fallback: incomplete input bounds, empty properties, and all-zero sentinel output blocks must not cross the public `parse()` boundary. | ☐ |
+| 9.8 | A zero output row is valid only when the parsed source constraint is actually tautological; uncertain fast results fall back to the AST path. | ☐ |
 
 ---
 
@@ -246,6 +248,7 @@ saving, and stacking operations used by the conversion pipeline.
 | 11.4 | Parse flow: preprocess → type-detect → [fast-path or tokenize → AST parse → optimize → flatten → convert_to_tensor]. Type detection happens BEFORE AST parsing, enabling fast-path skip for simple constraint types | ☐ |
 | 11.5 | Each conversion stage has a corresponding method or delegate module | ☐ |
 | 11.6 | ThreadPoolExecutor used for parallel processing when `use_parallel=True`; each stage timed with `time.perf_counter()` when `verbose=True` | ☐ |
+| 11.7 | Every executor result iterator is consumed so worker parsing and serialization failures propagate to the caller. | ☐ |
 
 ---
 
