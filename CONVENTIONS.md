@@ -263,6 +263,7 @@ These cross-cutting patterns appear in most pipeline stages.
 | 12.3 | Timing pattern: `t = time.perf_counter() if verbose else None` at start, `if verbose: print(f"... {time.perf_counter() - t:.4f}s")` at end | ☐ |
 | 12.4 | Timing messages include the stage name and elapsed seconds with 4 decimal places | ☐ |
 | 12.5 | `typing.cast()` used for type narrowing of AST nodes — `cast(And, expr)`, `cast(Or, expr)` — when the type is known from context but mypy cannot infer it | ☐ |
+| 12.6 | Process-isolated parsing has a positive finite timeout, drains the error channel before joining, and terminates only its disposable worker on timeout. | ☐ |
 
 ---
 
