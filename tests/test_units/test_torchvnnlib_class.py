@@ -6,6 +6,7 @@ fine-grained information, public API only, no deselected tests.
 """
 
 import tempfile
+from itertools import permutations
 from pathlib import Path
 
 import pytest
@@ -668,6 +669,100 @@ class TestTorchVNNLIBVerboseProcessing:
 
 class TestTorchVNNLIBExceptionHandling:
     """Test exception handling in type processors."""
+
+    @pytest.mark.parametrize("detect_fast_type", [True, False], ids=["fast", "ast"])
+    @pytest.mark.parametrize(
+        "assertions",
+        list(
+            permutations(
+                [
+                    "(assert (>= X_0 0.0))",
+                    "(assert (>= X_0 1.0))",
+                    "(assert (<= X_0 2.0))",
+                ]
+            )
+        ),
+    )
+    def test_repeated_input_bounds_are_order_independent(self, detect_fast_type, assertions):
+        """Equivalent assertion orders emit the same intersected domain."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            *assertions,
+            "(assert (>= Y_0 0.0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=detect_fast_type,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        properties = converter.parse(lines=lines)
+
+        assert properties[0][0][0].tolist() == [[1.0, 2.0]]
+
+    @pytest.mark.parametrize("detect_fast_type", [True, False], ids=["fast", "ast"])
+    @pytest.mark.parametrize(
+        "assertions",
+        list(
+            permutations(
+                [
+                    "(assert (>= X_0 0.0))",
+                    "(assert (= X_0 1.0))",
+                    "(assert (<= X_0 2.0))",
+                ]
+            )
+        ),
+    )
+    def test_equality_bounds_are_order_independent(self, detect_fast_type, assertions):
+        """Equality intersects redundant half-bounds in either parser."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            *assertions,
+            "(assert (>= Y_0 0.0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=detect_fast_type,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        properties = converter.parse(lines=lines)
+
+        assert properties[0][0][0].tolist() == [[1.0, 1.0]]
+
+    @pytest.mark.parametrize("detect_fast_type", [True, False], ids=["fast", "ast"])
+    @pytest.mark.parametrize(
+        "assertions",
+        [
+            (
+                "(assert (>= X_0 2.0))",
+                "(assert (<= X_0 1.0))",
+            ),
+            (
+                "(assert (<= X_0 1.0))",
+                "(assert (>= X_0 2.0))",
+            ),
+        ],
+        ids=["lower_then_upper", "upper_then_lower"],
+    )
+    def test_contradictory_input_bounds_fail_closed(self, detect_fast_type, assertions):
+        """No assertion order may publish an empty interval as normal input."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            *assertions,
+            "(assert (>= Y_0 0.0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=detect_fast_type,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        with pytest.raises(ValueError, match="Contradictory input bounds"):
+            converter.parse(lines=lines)
 
     def test_fallback_on_invalid_type_detection(self, temp_vnnlib_simple, capsys):
         """Test fallback to AST when type processor raises exception."""

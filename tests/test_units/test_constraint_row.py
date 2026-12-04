@@ -9,9 +9,11 @@ Covers the shared helpers used by both AST and fast-type pipelines:
 import numpy as np
 import pytest
 
+from torchvnnlib._backend import NumpyBackend
 from torchvnnlib._constraint_row import (
     apply_input_bound,
     normalize_neg_zero,
+    validate_input_bounds,
     write_compare_row,
     write_value_bound_row,
     write_value_bound_rows_eq,
@@ -38,6 +40,27 @@ class TestApplyInputBound:
         apply_input_bound(bounds, idx=0, op="=", value=0.5)
         assert bounds[0, 0] == 0.5
         assert bounds[0, 1] == 0.5
+
+    def test_repeated_bounds_intersect(self):
+        """Repeated constraints accumulate their conjunction."""
+        bounds = np.full((1, 2), float("nan"))
+
+        apply_input_bound(bounds, idx=0, op=">=", value=0.0)
+        apply_input_bound(bounds, idx=0, op=">=", value=1.0)
+        apply_input_bound(bounds, idx=0, op="<=", value=3.0)
+        apply_input_bound(bounds, idx=0, op="<=", value=2.0)
+
+        np.testing.assert_array_equal(bounds, np.array([[1.0, 2.0]]))
+
+    def test_equality_intersects_existing_bounds(self):
+        """Equality cannot erase an existing contradictory half-bound."""
+        bounds = np.array([[2.0, 3.0]])
+
+        apply_input_bound(bounds, idx=0, op="=", value=1.0)
+
+        np.testing.assert_array_equal(bounds, np.array([[2.0, 1.0]]))
+        with pytest.raises(ValueError, match="Contradictory input bounds"):
+            validate_input_bounds(bounds, NumpyBackend())
 
 
 class TestWriteValueBoundRow:

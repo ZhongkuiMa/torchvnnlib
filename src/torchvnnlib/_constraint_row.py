@@ -26,6 +26,7 @@ __all__ = [
     "write_value_bound_rows_eq",
 ]
 
+import math
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -45,6 +46,10 @@ def validate_input_bounds(input_bounds: TensorLike, backend: Backend) -> None:
         nan_indices = backend.where(backend.isnan(input_bounds))
         indices_list = list(zip(nan_indices[0].tolist(), nan_indices[1].tolist(), strict=False))
         raise ValueError(f"Missing input bounds at indices: {indices_list}")
+    contradictory = input_bounds[:, 0] > input_bounds[:, 1]
+    if contradictory.any():
+        indices = backend.where(contradictory)[0].tolist()
+        raise ValueError(f"Contradictory input bounds at indices: {indices}")
 
 
 def normalize_neg_zero(tensor: TensorLike) -> TensorLike:
@@ -116,13 +121,15 @@ def apply_input_bound(input_bounds: TensorLike, idx: int, op: BoundOp, value: fl
     :raises ValueError: If the tensor shape is invalid or ``idx`` is out of range.
     """
     _check_var_index(idx, _check_input_bounds_shape(input_bounds))
+    lower = float(input_bounds[idx, 0])
+    upper = float(input_bounds[idx, 1])
     if op == "<=":
-        input_bounds[idx, 1] = value
+        input_bounds[idx, 1] = value if math.isnan(upper) else min(upper, value)
     elif op == ">=":
-        input_bounds[idx, 0] = value
+        input_bounds[idx, 0] = value if math.isnan(lower) else max(lower, value)
     else:  # "="
-        input_bounds[idx, 0] = value
-        input_bounds[idx, 1] = value
+        input_bounds[idx, 0] = value if math.isnan(lower) else max(lower, value)
+        input_bounds[idx, 1] = value if math.isnan(upper) else min(upper, value)
 
 
 def write_value_bound_row(row: TensorLike, idx: int, op: Literal["<=", ">="], value: float) -> None:
