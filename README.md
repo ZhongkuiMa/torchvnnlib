@@ -70,12 +70,16 @@ TorchVNNLIB(
 converter.convert(
     vnnlib_path,              # path to .vnnlib file
     target_folder_path=None,  # output directory (default: vnnlib stem)
+    overwrite=False,          # explicitly replace an existing snapshot
 )
 ```
 
 `parse()` is the canonical API and preserves source order without filesystem
 round trips. `convert()` delegates to `parse()` and writes the same tensors
-when persistent artifacts are required.
+when persistent artifacts are required. Conversion publishes a complete
+directory snapshot: an existing target raises `FileExistsError` unless
+`overwrite=True`, in which case a failed Python-level publish restores the
+previous snapshot. Output directories are never merged.
 
 Each output file contains two keys:
 
@@ -88,9 +92,11 @@ OR-disjunctions produce one subdirectory per group.
 
 ## Type Detection
 
-With `detect_fast_type=True`, legacy input selects optimized processors for the
-five common bound/disjunction shapes and falls back to the AST otherwise. Set
-it to `False` to force AST parsing.
+With `detect_fast_type=True`, legacy input is first parsed completely and every
+child is checked against the five fast bound/disjunction grammars. Supported
+trees use optimized tensor lowering; any unsupported child sends the complete
+property through the canonical AST path. Set it to `False` to force canonical
+AST processing.
 
 ## Limitations
 

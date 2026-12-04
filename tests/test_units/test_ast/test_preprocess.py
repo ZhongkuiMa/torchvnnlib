@@ -210,6 +210,21 @@ class TestPreprocessVariableDeclarations:
         assert n_outputs == 2
 
     @pytest.mark.parametrize(
+        ("declarations", "message"),
+        [
+            (["(declare-const X_0 Real)", "(declare-const X_0 Real)"], "Duplicate"),
+            (["(declare-const X_1 Real)"], "contiguous"),
+            (["(declare-const X_00 Real)"], "Invalid"),
+            (["(declare-const Z_0 Real)"], "Invalid"),
+            (["(declare-const X_0 Int)"], "Invalid"),
+        ],
+    )
+    def test_preprocess_rejects_malformed_declarations(self, declarations, message):
+        """Variable counts must come from exact, unique, contiguous declarations."""
+        with pytest.raises(ValueError, match=message):
+            preprocess_vnnlib(declarations)
+
+    @pytest.mark.parametrize(
         ("var_decls", "expected_inputs", "expected_outputs"),
         [
             (

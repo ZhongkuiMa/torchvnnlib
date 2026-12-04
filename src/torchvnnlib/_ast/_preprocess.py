@@ -8,8 +8,7 @@ from typing import Final
 
 COMMENT_PATTERN = re.compile(r";.*")
 ASSERT_PATTERN = re.compile(r"^\(assert\s+.*\)$")
-DECL_INPUT_PATTERN = re.compile(r"declare-const\s+X_\d+")
-DECL_OUTPUT_PATTERN = re.compile(r"declare-const\s+Y_\d+")
+DECL_PATTERN = re.compile(r"^\(declare-const\s+([XY])_(0|[1-9]\d*)\s+Real\)$")
 
 # Structural guard against pathological/adversarial input. A merged expression
 # nested deeper than this is almost certainly malformed. Expression breadth is
@@ -40,16 +39,27 @@ def _remove_declare_clauses(lines: list[str]) -> tuple[list[str], int, int]:
     :return: Tuple of (lines without declarations, n_inputs, n_outputs).
     """
     new_lines = []
-    n_inputs = 0
-    n_outputs = 0
+    indices: dict[str, set[int]] = {"X": set(), "Y": set()}
     for line in lines:
         if "declare-const" not in line:
             new_lines.append(line)
-        elif DECL_INPUT_PATTERN.search(line):
-            n_inputs += 1
-        elif DECL_OUTPUT_PATTERN.search(line):
-            n_outputs += 1
-    return new_lines, n_inputs, n_outputs
+            continue
+        match = DECL_PATTERN.fullmatch(line)
+        if match is None:
+            raise ValueError(f"Invalid VNN-LIB declaration: {line}")
+        kind = match.group(1)
+        index = int(match.group(2))
+        if index in indices[kind]:
+            raise ValueError(f"Duplicate VNN-LIB declaration: {kind}_{index}")
+        indices[kind].add(index)
+
+    for kind, declared in indices.items():
+        expected = set(range(len(declared)))
+        if declared != expected:
+            raise ValueError(
+                f"VNN-LIB {kind} declarations must be contiguous from 0; got {sorted(declared)}"
+            )
+    return new_lines, len(indices["X"]), len(indices["Y"])
 
 
 def _merge_multi_line_expr(lines: list[str]) -> list[str]:

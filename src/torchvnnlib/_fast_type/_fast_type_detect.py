@@ -12,6 +12,7 @@ import logging
 import time
 from typing import TypedDict
 
+from torchvnnlib._ast import And, Cst, Eq, Expr, Geq, Leq, Or, Var, parse, tokenize
 from torchvnnlib._fast_type._enums import VNNLIBType
 from torchvnnlib._fast_type._utils import (
     SIMPLE_INPUT_BOUND_PATTERN,
@@ -42,73 +43,79 @@ class ParsedPatterns(TypedDict):
 _logger = logging.getLogger(__name__)
 
 
-def _classify_var_presence(stripped: str) -> tuple[bool, bool, bool]:
-    """Check stripped line for ``X_`` / ``Y_`` and return ``(is_input, is_output, is_mixed)``."""
-    has_x = "X_" in stripped
-    has_y = "Y_" in stripped
-    return has_x and not has_y, has_y and not has_x, has_x and has_y
+def _comparison_kind(expr: Expr) -> str | None:
+    """Return the variable family for a comparison implemented by fast lowering."""
+    if not isinstance(expr, Leq | Geq | Eq):
+        return None
+    left = expr.left
+    right = expr.right
+    if isinstance(left, Var) and isinstance(right, Cst):
+        return left.var_type
+    if (
+        isinstance(expr, Leq | Geq)
+        and isinstance(left, Var)
+        and isinstance(right, Var)
+        and left.var_type == right.var_type == "Y"
+    ):
+        return "Y"
+    return None
 
 
-def _handle_or_and_pattern(
-    stripped: str,
-    pattern_flags: dict[str, bool],
-) -> bool:
-    """Update flags for an ``(assert (or (and ...))`` line.
-
-    :param stripped: Stripped line content.
-    :param pattern_flags: Flag dict updated in place.
-    :return: ``True`` only on mixed X+Y signal (caller may early-exit).
-    """
-    is_input, is_output, is_mixed = _classify_var_presence(stripped)
-    if is_mixed:
-        pattern_flags["has_or_and_mixed"] = True
-        return True
-    if is_input:
-        pattern_flags["has_or_and_input"] = True
-    elif is_output:
-        pattern_flags["has_or_and_output"] = True
-        pattern_flags["has_output_info"] = True
-    return False
-
-
-def _handle_simple_pattern(
-    stripped: str,
-    pattern_flags: dict[str, bool],
-) -> bool:
-    """Update flags for a flat ``(assert ...)`` line.
-
-    :param stripped: Stripped line content.
-    :param pattern_flags: Flag dict updated in place.
-    :return: Always ``False`` (no early-exit signal from simple lines).
-    """
-    is_input, is_output, _is_mixed = _classify_var_presence(stripped)
-    if is_input:
-        pattern_flags["has_simple_input"] = True
-    elif is_output:
-        pattern_flags["has_simple_output"] = True
-        pattern_flags["has_output_info"] = True
-    return False
+def _disjunction_kind(expr: Expr) -> str | None:
+    """Validate every child of ``(or (and cmp+) ...)`` and classify it."""
+    if not isinstance(expr, Or) or not expr.args:
+        return None
+    kinds: set[str] = set()
+    for branch in expr.args:
+        if not isinstance(branch, And) or not branch.args:
+            return None
+        for comparison in branch.args:
+            kind = _comparison_kind(comparison)
+            if kind is None:
+                return None
+            kinds.add(kind)
+    if kinds == {"X"}:
+        return "X"
+    if kinds == {"Y"}:
+        return "Y"
+    if kinds == {"X", "Y"}:
+        return "MIXED"
+    return None
 
 
-def _update_type_patterns_from_line(
-    stripped: str,
-    pattern_flags: dict[str, bool],
-) -> bool:
-    """Update pattern flags from a single line.
-
-    :param stripped: Stripped line content.
-
-    :param pattern_flags: Dict of flags to update.
-
-    :return: True if should break from loop, False otherwise
-    """
-    if stripped.startswith("(assert (or (and"):
-        return _handle_or_and_pattern(stripped, pattern_flags)
-    if stripped.startswith("(assert (or"):
-        raise ValueError("Unsupported VNN-LIB pattern: Top-level OR without AND blocks.")
-    if stripped.startswith("(assert"):
-        return _handle_simple_pattern(stripped, pattern_flags)
-    return False
+def _classify_strict_exprs(assertions: list[Expr]) -> VNNLIBType:
+    """Classify fully parsed assertions whose terminals all have fast semantics."""
+    flags = {
+        "simple_input": False,
+        "simple_output": False,
+        "or_input": False,
+        "or_output": False,
+        "or_mixed": False,
+    }
+    for assertion in assertions:
+        comparison_kind = _comparison_kind(assertion)
+        if comparison_kind == "X":
+            flags["simple_input"] = True
+            continue
+        if comparison_kind == "Y":
+            flags["simple_output"] = True
+            continue
+        disjunction_kind = _disjunction_kind(assertion)
+        if disjunction_kind == "X":
+            flags["or_input"] = True
+        elif disjunction_kind == "Y":
+            flags["or_output"] = True
+        elif disjunction_kind == "MIXED":
+            flags["or_mixed"] = True
+        else:
+            return VNNLIBType.COMPLEX
+    return _classify_type_by_patterns(
+        flags["simple_input"],
+        flags["simple_output"],
+        flags["or_input"],
+        flags["or_output"],
+        flags["or_mixed"],
+    )
 
 
 def fast_detect_type(lines: list[str], verbose: bool = False) -> VNNLIBType:
@@ -123,43 +130,22 @@ def fast_detect_type(lines: list[str], verbose: bool = False) -> VNNLIBType:
     if verbose:
         _enable_verbose()
 
-    pattern_flags = {
-        "has_simple_input": False,
-        "has_simple_output": False,
-        "has_or_and_input": False,
-        "has_or_and_output": False,
-        "has_or_and_mixed": False,
-        "has_output_info": False,
-    }
-
-    # Full scan to avoid false negatives when inputs/outputs are interleaved.
-    # Early-exit on mixed OR/AND (signals TYPE5 / COMPLEX boundary already crossed).
-    for line in lines:
-        if (
-            _update_type_patterns_from_line(line.strip(), pattern_flags)
-            and pattern_flags["has_or_and_mixed"]
+    try:
+        tokens = tokenize(lines, verbose=False, use_parallel=False)
+        if any(
+            operator in line_tokens for line_tokens in tokens for operator in {"+", "-", "*", "/"}
         ):
-            break
-
-    vnnlib_type = _classify_type_by_patterns(
-        pattern_flags["has_simple_input"],
-        pattern_flags["has_simple_output"],
-        pattern_flags["has_or_and_input"],
-        pattern_flags["has_or_and_output"],
-        pattern_flags["has_or_and_mixed"],
-    )
+            return VNNLIBType.COMPLEX
+        assertions = [parse([line_tokens], use_parallel=False) for line_tokens in tokens]
+    except ValueError:
+        return VNNLIBType.COMPLEX
+    vnnlib_type = _classify_strict_exprs(assertions)
 
     if verbose:
         elapsed = time.perf_counter() - start_time
         _logger.info(f"  Fast type detection: {elapsed:.4f}s")
         _logger.info(f"    Detected: {vnnlib_type.name}")
-        _logger.info(
-            f"    Patterns: simple_in={pattern_flags['has_simple_input']}, "
-            f"simple_out={pattern_flags['has_simple_output']}, "
-            f"or_in={pattern_flags['has_or_and_input']}, "
-            f"or_out={pattern_flags['has_or_and_output']}, "
-            f"or_mixed={pattern_flags['has_or_and_mixed']}"
-        )
+        _logger.info("    Classification required complete AST consumption")
 
     return vnnlib_type
 

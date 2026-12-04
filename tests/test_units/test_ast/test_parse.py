@@ -9,7 +9,7 @@ from collections import deque
 
 import pytest
 
-from torchvnnlib._ast._expr import Add, And, Cst, Div, Geq, Leq, Mul, Or, Sub, Var
+from torchvnnlib._ast._expr import Add, And, Cst, Div, Eq, Geq, Leq, Mul, Or, Sub, Var
 from torchvnnlib._ast._parse import _parse_tokens, _parse_tokens_list, parse
 
 
@@ -45,6 +45,7 @@ class TestParseBasic:
             (deque(["(", "/", "Y_0", "2.0", ")"]), Div),
             (deque(["(", "<=", "X_0", "1.0", ")"]), Leq),
             (deque(["(", ">=", "X_0", "0.0", ")"]), Geq),
+            (deque(["(", "=", "X_0", "0.5", ")"]), Eq),
         ],
     )
     def test_parse_binary_operators(self, tokens, expected_type):

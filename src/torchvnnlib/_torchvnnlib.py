@@ -4,6 +4,9 @@ __docformat__ = "restructuredtext"
 __all__ = ["ConversionStats", "TensorProperties", "TensorProperty", "TorchVNNLIB"]
 
 import logging
+import os
+import shutil
+import tempfile
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -86,25 +89,20 @@ def _save_property_file(
         backend.save(data, file_path)
 
 
-def _write_property(
+def _write_property_snapshot(
     and_properties: TensorProperties,
-    target_folder_path: str | None,
-    vnnlib_path: str,
+    target_path: Path,
     backend: Backend,
+    *,
+    use_parallel: bool,
 ) -> None:
-    """Write all OR groups to ``or_group_<i>/`` subfolders of the target.
+    """Write one complete snapshot below a new staging directory.
 
     :param and_properties: One inner list per OR group.
-    :param target_folder_path: Output directory; defaults to vnnlib stem.
-    :param vnnlib_path: Source VNN-LIB path (used to derive default target).
+    :param target_path: New staging directory.
     :param backend: Backend used for serialization.
+    :param use_parallel: Serialize independent OR groups concurrently.
     """
-    if target_folder_path is None:
-        target_folder_path = str(Path(vnnlib_path).with_suffix(""))
-
-    target_path = Path(target_folder_path)
-    target_path.mkdir(parents=True, exist_ok=True)
-
     or_folder_paths = []
     for i in range(len(and_properties)):
         or_folder_path = str(target_path / f"or_group_{i}")
@@ -112,26 +110,68 @@ def _write_property(
         Path(or_folder_path).mkdir(parents=True, exist_ok=True)
 
     save = partial(_save_property_file, backend=backend)
-    with ThreadPoolExecutor() as executor:
-        list(executor.map(save, and_properties, or_folder_paths))
+    if use_parallel:
+        with ThreadPoolExecutor() as executor:
+            list(executor.map(save, and_properties, or_folder_paths))
+    else:
+        for properties, folder_path in zip(and_properties, or_folder_paths, strict=True):
+            save(properties, folder_path)
 
 
-def _validate_fast_properties(
-    and_properties: list[list[tuple[TensorLike, list[TensorLike]]]],
+def _publish_property_snapshot(
+    and_properties: TensorProperties,
+    target_path: Path,
     backend: Backend,
+    *,
+    overwrite: bool,
+    use_parallel: bool,
 ) -> None:
-    """Reject incomplete or tautological sentinel results from a fast parser."""
-    if not and_properties or any(not group for group in and_properties):
-        raise ValueError("Fast parser produced no properties")
+    """Publish an exact snapshot, rolling back replacement failures."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target_path.with_name(f".{target_path.name}.lock")
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    stage_path: Path | None = None
+    backup_path: Path | None = None
+    try:
+        if target_path.exists() and not overwrite:
+            raise FileExistsError(f"Conversion target already exists: {target_path}")
+        stage_path = Path(
+            tempfile.mkdtemp(prefix=f".{target_path.name}.tmp-", dir=target_path.parent)
+        )
+        _write_property_snapshot(
+            and_properties,
+            stage_path,
+            backend,
+            use_parallel=use_parallel,
+        )
 
-    for group in and_properties:
-        for input_bounds, output_constrs in group:
-            if bool(backend.isnan(input_bounds).any()):
-                raise ValueError("Fast parser produced incomplete input bounds")
-            if not output_constrs:
-                raise ValueError("Fast parser produced no output constraints")
-            if any(not bool((output_constr != 0).any()) for output_constr in output_constrs):
-                raise ValueError("Fast parser produced an all-zero output constraint")
+        if target_path.exists():
+            backup_path = Path(
+                tempfile.mkdtemp(prefix=f".{target_path.name}.backup-", dir=target_path.parent)
+            )
+            backup_path.rmdir()
+            target_path.replace(backup_path)
+        try:
+            stage_path.replace(target_path)
+            stage_path = None
+        except BaseException:
+            if backup_path is not None and backup_path.exists():
+                backup_path.replace(target_path)
+                backup_path = None
+            raise
+        if backup_path is not None:
+            shutil.rmtree(backup_path)
+            backup_path = None
+    finally:
+        os.close(lock_fd)
+        lock_path.unlink(missing_ok=True)
+        if stage_path is not None:
+            shutil.rmtree(stage_path, ignore_errors=True)
+        if backup_path is not None and backup_path.exists():
+            if not target_path.exists():
+                backup_path.replace(target_path)
+            else:
+                shutil.rmtree(backup_path, ignore_errors=True)
 
 
 class TorchVNNLIB:
@@ -370,15 +410,10 @@ class TorchVNNLIB:
             detected_type = vnnlib_type
 
             and_properties = None
-            try:
-                and_properties = self._process_by_type(vnnlib_type, lines, n_inputs, n_outputs)
-                if and_properties is not None:
-                    _validate_fast_properties(and_properties, self.backend)
-                use_type_processor = and_properties is not None
-            except Exception as e:  # noqa: BLE001
-                fallback_reason = str(e)[:100]
-                _logger.warning(f"  Type processor failed, fallback to AST: {fallback_reason}")
-                use_type_processor = False
+            and_properties = self._process_by_type(vnnlib_type, lines, n_inputs, n_outputs)
+            use_type_processor = and_properties is not None
+            if not use_type_processor:
+                fallback_reason = "unsupported-fast-syntax"
 
         if not use_type_processor:
             and_properties = self._process_ast(lines, n_inputs, n_outputs)
@@ -410,16 +445,29 @@ class TorchVNNLIB:
         target_folder_path: str | None = None,
         *,
         lines: list[str] | None = None,
+        overwrite: bool = False,
     ) -> None:
         """Convert VNN-LIB input and write tensor properties to disk.
 
         :param vnnlib_path: Path to .vnnlib file (ignored when *lines* is provided).
         :param target_folder_path: Output directory path.
         :param lines: In-memory VNNLIB lines (skip file read).
+        :param overwrite: Replace an existing snapshot transactionally.
         """
         t_start = time.perf_counter()
         properties = self.parse(vnnlib_path, lines=lines)
-        _write_property(properties, target_folder_path, vnnlib_path, self.backend)
+        target_path = (
+            Path(target_folder_path)
+            if target_folder_path is not None
+            else Path(vnnlib_path).with_suffix("")
+        )
+        _publish_property_snapshot(
+            properties,
+            target_path,
+            self.backend,
+            overwrite=overwrite,
+            use_parallel=self.use_parallel,
+        )
         elapsed = time.perf_counter() - t_start
         self.conversion_stats[vnnlib_path]["time"] = elapsed
         _logger.info(f"  Writing complete: {elapsed:.4f}s total")

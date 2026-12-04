@@ -18,8 +18,6 @@ class TestFastDetectType:
     def test_type1_detection(self):
         """Test TYPE1 detection: simple inputs + simple outputs."""
         lines = [
-            "(declare-const X_0 Real)",
-            "(declare-const Y_0 Real)",
             "(assert (>= X_0 0.0))",
             "(assert (<= X_0 1.0))",
             "(assert (>= Y_0 0.5))",
@@ -31,8 +29,6 @@ class TestFastDetectType:
     def test_type2_detection(self):
         """Test TYPE2 detection: simple inputs + OR(AND) outputs."""
         lines = [
-            "(declare-const X_0 Real)",
-            "(declare-const Y_0 Real)",
             "(assert (>= X_0 0.0))",
             "(assert (<= X_0 1.0))",
             "(assert (or (and (>= Y_0 0.5))))",
@@ -44,8 +40,6 @@ class TestFastDetectType:
     def test_type3_detection(self):
         """Test TYPE3 detection: OR(AND) inputs + simple outputs."""
         lines = [
-            "(declare-const X_0 Real)",
-            "(declare-const Y_0 Real)",
             "(assert (or (and (>= X_0 0.0) (<= X_0 1.0))))",
             "(assert (>= Y_0 0.5))",
         ]
@@ -56,8 +50,6 @@ class TestFastDetectType:
     def test_type4_detection(self):
         """Test TYPE4 detection: OR(AND) inputs + OR(AND) outputs."""
         lines = [
-            "(declare-const X_0 Real)",
-            "(declare-const Y_0 Real)",
             "(assert (or (and (>= X_0 0.0))))",
             "(assert (or (and (>= Y_0 0.5))))",
         ]
@@ -68,8 +60,6 @@ class TestFastDetectType:
     def test_type5_detection(self):
         """Test TYPE5 detection: mixed OR(AND) with both X and Y."""
         lines = [
-            "(declare-const X_0 Real)",
-            "(declare-const Y_0 Real)",
             "(assert (or (and (>= X_0 0.0) (>= Y_0 0.5))))",
         ]
 
@@ -91,15 +81,26 @@ class TestFastDetectType:
         assert vnnlib_type == VNNLIBType.TYPE1, "Should detect TYPE1"
         assert "Fast type detection" in output or len(output) > 0, "Should have verbose output"
 
-    def test_unsupported_pattern_raises_error(self):
-        """Test that unsupported top-level OR pattern raises ValueError."""
+    def test_unsupported_pattern_is_complex(self):
+        """Unsupported syntax must not prevent the canonical AST path."""
         lines = [
-            "(declare-const X_0 Real)",
             "(assert (or (>= X_0 0.0) (>= X_0 1.0)))",  # Top-level OR without AND
         ]
 
-        with pytest.raises(ValueError, match="Unsupported VNN-LIB pattern"):
-            fast_detect_type(lines, verbose=False)
+        assert fast_detect_type(lines, verbose=False) == VNNLIBType.COMPLEX
+
+    @pytest.mark.parametrize("position", [0, 1, 2])
+    def test_unsupported_sibling_prevents_partial_fast_match(self, position):
+        """Every OR child is consumed before the source is declared fast-safe."""
+        children = ["(>= Y_0 0.0)", "(<= Y_0 1.0)"]
+        children.insert(position, "(>= (+ Y_0 1.0) 0.0)")
+        lines = [
+            "(assert (>= X_0 0.0))",
+            "(assert (<= X_0 1.0))",
+            f"(assert (or (and {' '.join(children)})))",
+        ]
+
+        assert fast_detect_type(lines) == VNNLIBType.COMPLEX
 
 
 class TestParseSimplePatterns:

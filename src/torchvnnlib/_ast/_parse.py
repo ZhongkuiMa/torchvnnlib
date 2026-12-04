@@ -9,7 +9,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final
 
-from torchvnnlib._ast._expr import Add, And, Cst, Div, Expr, Geq, Leq, Mul, Or, Sub, Var
+from torchvnnlib._ast._expr import Add, And, Cst, Div, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
 from torchvnnlib._logging import _enable_verbose
 
 _logger = logging.getLogger(__name__)
@@ -20,6 +20,7 @@ OPS_MAP: Final[dict[str, tuple[type[Expr], bool]]] = {
     "+": (Add, True),
     "<=": (Leq, False),
     ">=": (Geq, False),
+    "=": (Eq, False),
     "-": (Sub, False),
     "*": (Mul, False),
     "/": (Div, False),
