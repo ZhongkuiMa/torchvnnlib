@@ -39,6 +39,16 @@ def _cache_entry_name(source_sha256: str) -> str:
     return f"{source_sha256}-{suffix}.json"
 
 
+def _paths_alias(left: Path, right: Path) -> bool:
+    """Return whether two paths name the same destination or existing file."""
+    if left.resolve(strict=False) == right.resolve(strict=False):
+        return True
+    try:
+        return left.samefile(right)
+    except FileNotFoundError:
+        return False
+
+
 def _worker(
     source: str,
     output: str,
@@ -154,6 +164,8 @@ def parse_query_isolated(
         cache = Path(cache_dir) / _cache_entry_name(source_sha256)
     else:
         cache = None
+    if cache is not None and _paths_alias(source, cache):
+        raise ValueError("cache path must not alias the VNN-LIB source")
     if cache is not None and cache.exists():
         try:
             return load_query(cache, expected_source_sha256=source_sha256)

@@ -116,6 +116,43 @@ def test_isolated_parser_rejects_ambiguous_cache_location(tmp_path):
         )
 
 
+def test_isolated_parser_rejects_lexical_source_cache_alias(tmp_path, monkeypatch):
+    """A normalized cache alias cannot replace the source with JSON."""
+    source = tmp_path / "property.vnnlib"
+    source.write_text(QUERY, encoding="utf-8")
+    source_bytes = source.read_bytes()
+    cache_alias = tmp_path / "missing" / ".." / source.name
+    monkeypatch.setattr(
+        isolated_module.multiprocessing,
+        "get_context",
+        lambda _mode: pytest.fail("alias must be rejected before worker creation"),
+    )
+
+    with pytest.raises(ValueError, match="must not alias"):
+        TorchVNNLIB.parse_query_isolated(source, cache_path=cache_alias)
+
+    assert source.read_bytes() == source_bytes
+
+
+def test_isolated_parser_rejects_hard_link_source_cache_alias(tmp_path, monkeypatch):
+    """An inode-level cache alias cannot replace the source with JSON."""
+    source = tmp_path / "property.vnnlib"
+    cache_alias = tmp_path / "property-cache.json"
+    source.write_text(QUERY, encoding="utf-8")
+    source_bytes = source.read_bytes()
+    cache_alias.hardlink_to(source)
+    monkeypatch.setattr(
+        isolated_module.multiprocessing,
+        "get_context",
+        lambda _mode: pytest.fail("alias must be rejected before worker creation"),
+    )
+
+    with pytest.raises(ValueError, match="must not alias"):
+        TorchVNNLIB.parse_query_isolated(source, cache_path=cache_alias)
+
+    assert source.read_bytes() == source_bytes
+
+
 def test_isolated_parser_rejects_nonpositive_timeout(tmp_path):
     source = tmp_path / "property.vnnlib"
     source.write_text(QUERY, encoding="utf-8")
