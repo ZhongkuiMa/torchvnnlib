@@ -1,7 +1,7 @@
 """Comprehensive unit tests for AST expression classes - Phase 4 coverage.
 
 This module provides extensive test coverage for all expression classes
-in torchvnnlib.ast._expr module including:
+in torchvnnlib._ast._expr module including:
 - Cst (Constant) expressions
 - Var (Variable) expressions
 - BinaryOp classes: Add, Sub, Mul, Div, Eq, Leq, Geq
@@ -18,7 +18,7 @@ from typing import cast
 
 import pytest
 
-from torchvnnlib.ast._expr import (
+from torchvnnlib._ast._expr import (
     Add,
     And,
     BinaryOp,

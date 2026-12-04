@@ -7,7 +7,7 @@ fine-grained information, public API only, no deselected tests.
 
 import pytest
 
-from torchvnnlib.ast._preprocess import preprocess_vnnlib
+from torchvnnlib._ast._preprocess import preprocess_vnnlib
 
 
 class TestPreprocessBasic:

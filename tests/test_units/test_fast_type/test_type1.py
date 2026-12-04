@@ -6,7 +6,7 @@ Tests the process_type1() function with comprehensive coverage for all code path
 TYPE1 is the most common VNN-LIB pattern (~70% of benchmarks).
 """
 
-from torchvnnlib.fast_type import process_type1
+from torchvnnlib._fast_type import process_type1
 
 
 class TestType1BasicProcessing:

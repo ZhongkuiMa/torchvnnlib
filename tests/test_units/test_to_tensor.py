@@ -6,6 +6,7 @@ Covers input bounds, output constraints, linear constraints, and full expression
 
 import pytest
 
+from torchvnnlib._ast import Add, And, Cst, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
 from torchvnnlib._to_tensor import (
     convert_and_output_constrs,
     convert_input_bounds,
@@ -15,7 +16,6 @@ from torchvnnlib._to_tensor import (
     convert_output_constrs,
     convert_to_tensor,
 )
-from torchvnnlib.ast import Add, And, Cst, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
 
 
 class TestConvertInputBounds:

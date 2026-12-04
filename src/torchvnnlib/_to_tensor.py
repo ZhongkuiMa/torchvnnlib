@@ -17,9 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Final, cast
 
+from torchvnnlib._ast import Add, And, Cst, Div, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
 from torchvnnlib._backend import Backend, TensorLike
 from torchvnnlib._constraint_row import apply_input_bound, normalize_neg_zero, validate_input_bounds
-from torchvnnlib.ast import Add, And, Cst, Div, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
 
 _logger = logging.getLogger(__name__)
 

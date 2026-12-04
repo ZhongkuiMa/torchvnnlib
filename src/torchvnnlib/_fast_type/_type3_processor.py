@@ -13,9 +13,9 @@ from torchvnnlib._constraint_row import (
     write_value_bound_row,
     write_value_bound_rows_eq,
 )
+from torchvnnlib._fast_type._fast_type_detect import ParsedPatterns, parse_simple_patterns
+from torchvnnlib._fast_type._utils import parse_input_or_block
 from torchvnnlib._logging import _enable_verbose
-from torchvnnlib.fast_type._fast_type_detect import ParsedPatterns, parse_simple_patterns
-from torchvnnlib.fast_type._utils import parse_input_or_block
 
 _logger = logging.getLogger(__name__)
 

@@ -3,7 +3,7 @@
 __docformat__ = "restructuredtext"
 __all__ = ["print_expr"]
 
-from torchvnnlib.ast._expr import (
+from torchvnnlib._ast._expr import (
     Add,
     And,
     Cst,

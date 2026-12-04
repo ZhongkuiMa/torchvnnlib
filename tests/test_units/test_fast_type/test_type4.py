@@ -13,7 +13,7 @@ import math
 
 import pytest
 
-from torchvnnlib.fast_type._type4_processor import process_type4
+from torchvnnlib._fast_type._type4_processor import process_type4
 
 
 class TestType4BasicProcessing:

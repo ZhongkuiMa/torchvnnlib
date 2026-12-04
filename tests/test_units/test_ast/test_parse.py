@@ -9,8 +9,8 @@ from collections import deque
 
 import pytest
 
-from torchvnnlib.ast._expr import Add, And, Cst, Div, Geq, Leq, Mul, Or, Sub, Var
-from torchvnnlib.ast._parse import _parse_tokens, _parse_tokens_list, parse
+from torchvnnlib._ast._expr import Add, And, Cst, Div, Geq, Leq, Mul, Or, Sub, Var
+from torchvnnlib._ast._parse import _parse_tokens, _parse_tokens_list, parse
 
 
 class TestParseBasic:

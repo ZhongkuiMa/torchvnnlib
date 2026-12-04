@@ -8,7 +8,7 @@ fine-grained information, public API only, no deselected tests.
 import pytest
 
 from torchvnnlib._backend import get_backend
-from torchvnnlib.fast_type import process_type3, process_type4, process_type5
+from torchvnnlib._fast_type import process_type3, process_type4, process_type5
 
 
 @pytest.fixture(params=["torch", "numpy"])

@@ -7,8 +7,8 @@ import logging
 import time
 
 from torchvnnlib._backend import Backend, TensorLike
+from torchvnnlib._fast_type._utils import parse_dual_or_blocks
 from torchvnnlib._logging import _enable_verbose
-from torchvnnlib.fast_type._utils import parse_dual_or_blocks
 
 _logger = logging.getLogger(__name__)
 

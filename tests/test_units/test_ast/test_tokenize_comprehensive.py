@@ -21,7 +21,7 @@ exhaustive over test_tokenize.py. Cross-file duplicates are STR8 (INFO only)
 
 import pytest
 
-from torchvnnlib.ast._tokenize import tokenize
+from torchvnnlib._ast._tokenize import tokenize
 
 
 class TestTokenizeBasicExpressions:

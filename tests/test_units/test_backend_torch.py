@@ -10,10 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import torch
 
 from torchvnnlib._backend import TorchBackend, get_backend
-
-torch = pytest.importorskip("torch")  # Skip tests if torch not available
 
 
 class TestTorchBackendBasics:

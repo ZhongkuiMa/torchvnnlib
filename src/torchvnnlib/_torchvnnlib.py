@@ -11,13 +11,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar, Literal, TypedDict, cast
 
-from torchvnnlib._backend import Backend, TensorLike, get_backend
-from torchvnnlib._isolated import parse_query_isolated
-from torchvnnlib._logging import _enable_verbose
-from torchvnnlib._query import VNNLibQuery, VNNLibVersion
-from torchvnnlib._to_tensor import convert_to_tensor
-from torchvnnlib._v2 import detect_version, parse_query
-from torchvnnlib.ast import (
+from torchvnnlib._ast import (
     And,
     Or,
     flatten,
@@ -25,10 +19,11 @@ from torchvnnlib.ast import (
     preprocess_vnnlib,
     tokenize,
 )
-from torchvnnlib.ast import (
+from torchvnnlib._ast import (
     parse as parse_ast,
 )
-from torchvnnlib.fast_type import (
+from torchvnnlib._backend import Backend, TensorLike, get_backend
+from torchvnnlib._fast_type import (
     VNNLIBType,
     fast_detect_type,
     parse_simple_patterns,
@@ -38,6 +33,11 @@ from torchvnnlib.fast_type import (
     process_type4,
     process_type5,
 )
+from torchvnnlib._isolated import parse_query_isolated
+from torchvnnlib._logging import _enable_verbose
+from torchvnnlib._query import VNNLibQuery, VNNLibVersion
+from torchvnnlib._to_tensor import convert_to_tensor
+from torchvnnlib._v2 import detect_version, parse_query
 
 _logger = logging.getLogger(__name__)
 

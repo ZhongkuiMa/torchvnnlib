@@ -10,8 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final, cast
 
-from torchvnnlib._logging import _enable_verbose
-from torchvnnlib.ast._expr import (
+from torchvnnlib._ast._expr import (
     And,
     BinaryOp,
     Cst,
@@ -23,6 +22,7 @@ from torchvnnlib.ast._expr import (
     Or,
     Var,
 )
+from torchvnnlib._logging import _enable_verbose
 
 _logger = logging.getLogger(__name__)
 

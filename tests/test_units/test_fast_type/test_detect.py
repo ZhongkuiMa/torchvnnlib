@@ -5,8 +5,8 @@ Tests type detection (TYPE1-TYPE5) and simple pattern parsing.
 
 import pytest
 
-from torchvnnlib.fast_type import VNNLIBType
-from torchvnnlib.fast_type._fast_type_detect import (
+from torchvnnlib._fast_type import VNNLIBType
+from torchvnnlib._fast_type._fast_type_detect import (
     fast_detect_type,
     parse_simple_patterns,
 )

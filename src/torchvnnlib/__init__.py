@@ -34,13 +34,17 @@ __all__ = [
     "VNNLibVariable",
     "VNNLibVersion",
     "__version__",
+    "detect_version",
     "dump_query",
     "load_query",
+    "parse_query",
+    "parse_query_isolated",
 ]
 
 import logging
 from typing import TYPE_CHECKING, Any
 
+from torchvnnlib._isolated import parse_query_isolated
 from torchvnnlib._query import (
     VNNLibAdd,
     VNNLibBranch,
@@ -64,6 +68,7 @@ from torchvnnlib._query import (
     VNNLibVersion,
 )
 from torchvnnlib._query_codec import VNNLibQueryCodecError, dump_query, load_query
+from torchvnnlib._v2 import detect_version, parse_query
 
 if TYPE_CHECKING:
     from torchvnnlib._torchvnnlib import TensorProperties, TensorProperty, TorchVNNLIB

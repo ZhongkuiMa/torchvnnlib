@@ -9,8 +9,8 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final
 
+from torchvnnlib._ast._expr import Add, And, Cst, Div, Expr, Geq, Leq, Mul, Or, Sub, Var
 from torchvnnlib._logging import _enable_verbose
-from torchvnnlib.ast._expr import Add, And, Cst, Div, Expr, Geq, Leq, Mul, Or, Sub, Var
 
 _logger = logging.getLogger(__name__)
 

@@ -24,18 +24,18 @@ __all__ = [
     "process_type5",
 ]
 
-from torchvnnlib.fast_type._enums import VNNLIBType
-from torchvnnlib.fast_type._fast_type_detect import (
+from torchvnnlib._fast_type._enums import VNNLIBType
+from torchvnnlib._fast_type._fast_type_detect import (
     ParsedPatterns,
     fast_detect_type,
     parse_simple_patterns,
 )
-from torchvnnlib.fast_type._type1_processor import process_type1
-from torchvnnlib.fast_type._type2_processor import process_type2
-from torchvnnlib.fast_type._type3_processor import process_type3
-from torchvnnlib.fast_type._type4_processor import process_type4
-from torchvnnlib.fast_type._type5_processor import process_type5
-from torchvnnlib.fast_type._utils import (
+from torchvnnlib._fast_type._type1_processor import process_type1
+from torchvnnlib._fast_type._type2_processor import process_type2
+from torchvnnlib._fast_type._type3_processor import process_type3
+from torchvnnlib._fast_type._type4_processor import process_type4
+from torchvnnlib._fast_type._type5_processor import process_type5
+from torchvnnlib._fast_type._utils import (
     convert_simple_input_bounds,
     iter_and_blocks,
     parse_and_block,

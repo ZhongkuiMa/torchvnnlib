@@ -7,8 +7,8 @@ fine-grained information, public API only, no deselected tests.
 Note: flatten() requires And expressions with both input (X_*) and output (Y_*) variables.
 """
 
-from torchvnnlib.ast._expr import Add, And, Cst, Expr, Geq, Leq, Mul, Or, Var
-from torchvnnlib.ast._flatten import flatten
+from torchvnnlib._ast._expr import Add, And, Cst, Expr, Geq, Leq, Mul, Or, Var
+from torchvnnlib._ast._flatten import flatten
 
 
 class TestFlattenBasic:

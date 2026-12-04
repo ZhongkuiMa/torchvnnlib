@@ -1,6 +1,6 @@
 """Unit tests for AST expression classes.
 
-Tests all expression classes in torchvnnlib.ast._expr module including:
+Tests all expression classes in torchvnnlib._ast._expr module including:
 - Cst (Constant)
 - Var (Variable)
 - Binary operators (Add, Sub, Mul, Div)
@@ -10,7 +10,7 @@ Tests all expression classes in torchvnnlib.ast._expr module including:
 
 import pytest
 
-from torchvnnlib.ast._expr import Add, And, Cst, Div, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
+from torchvnnlib._ast._expr import Add, And, Cst, Div, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
 
 
 class TestCstConstant:

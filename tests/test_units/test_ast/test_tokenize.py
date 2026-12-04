@@ -7,7 +7,7 @@ fine-grained information, public API only, no deselected tests.
 
 import pytest
 
-from torchvnnlib.ast._tokenize import tokenize
+from torchvnnlib._ast._tokenize import tokenize
 
 
 class TestTokenizeBasic:

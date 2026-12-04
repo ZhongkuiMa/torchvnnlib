@@ -33,9 +33,9 @@ Every `.py` file begins with a module docstring.
 | File type | Style | Example |
 |-----------|-------|---------|
 | Entry point (`_torchvnnlib.py`) | One line summarizing the converter | `"""VNN-LIB to tensor conversion engine."""` |
-| AST module (`ast/_expr.py`) | One line | `"""AST expression node classes."""` |
+| AST module (`_ast/_expr.py`) | One line | `"""AST expression node classes."""` |
 | Backend module (`_backend.py`) | One line | `"""Backend implementations for tensor operations."""` |
-| fast_type module (`fast_type/_utils.py`) | One line | `"""Utility functions for fast type detection."""` |
+| fast_type module (`_fast_type/_utils.py`) | One line | `"""Utility functions for fast type detection."""` |
 | `__init__.py` | Summary of package with listed exports | `"""VNN-LIB format conversion..."""` |
 
 ---
@@ -165,7 +165,7 @@ def parse(self, vnnlib_str: str) -> list[Expr]:
 |---|------|-----------|
 | 6.1 | **100-char line length** (enforced by ruff) | ☐ |
 | 6.2 | **Double quotes** for strings and docstrings | ☐ |
-| 6.3 | **Absolute imports only** — `from torchvnnlib.ast._expr import Var` | ☐ |
+| 6.3 | **Absolute imports only** — `from torchvnnlib._ast._expr import Var` | ☐ |
 | 6.4 | `__docformat__ = "restructuredtext"` after module docstring, before imports | ☐ |
 | 6.5 | `__all__` in every source module, alphabetically sorted | ☐ |
 | 6.6 | **Import order**: stdlib → third-party (`numpy`, `torch` [optional]) → first-party (`torchvnnlib.*`). Groups separated by blank lines. | ☐ |
@@ -218,8 +218,8 @@ saving, and stacking operations used by the conversion pipeline.
 | 9.1 | Each type (1-5) has its own processor module: `_type<N>_processor.py` | ☐ |
 | 9.2 | Processors are standalone — each handles one VNN-LIB constraint type | ☐ |
 | 9.3 | `_fast_type_detect.py` detects the VNN-LIB type (returns `VNNLIBType` enum). Dispatch to processors happens externally in the calling code | ☐ |
-| 9.4 | Shared utilities in `fast_type/_utils.py` — common tensor operations used by 2+ processors | ☐ |
-| 9.5 | `VNNLIBType` enum in `fast_type/_enums.py` defines the 5 type constants | ☐ |
+| 9.4 | Shared utilities in `_fast_type/_utils.py` — common tensor operations used by 2+ processors | ☐ |
+| 9.5 | `VNNLIBType` enum in `_fast_type/_enums.py` defines the 5 type constants | ☐ |
 | 9.6 | `@unique` decorator on the `VNNLIBType` enum | ☐ |
 
 ---
@@ -232,7 +232,7 @@ saving, and stacking operations used by the conversion pipeline.
 | 10.2 | `if TYPE_CHECKING:` block for torch imports used only for type annotations | ☐ |
 | 10.3 | Numpy is required — imported at module level without guards | ☐ |
 | 10.4 | Fallback behavior when torch is unavailable: operations that require torch raise `ImportError` with a clear message | ☐ |
-| 10.5 | Tests use `pytest.importorskip("torch")` for torch-dependent tests | ☐ |
+| 10.5 | The full dev suite imports required test dependencies directly; a separate clean-environment smoke test verifies the base package without PyTorch | ☐ |
 
 ---
 
@@ -240,7 +240,7 @@ saving, and stacking operations used by the conversion pipeline.
 
 | # | Rule | Pass/Fail |
 |---|------|-----------|
-| 11.1 | Constructor takes `verbose: bool = False, use_parallel: bool = True` | ☐ |
+| 11.1 | Constructor takes `verbose: bool = False, use_parallel: bool = False` | ☐ |
 | 11.2 | Canonical entry point: `parse(vnnlib_path: str, ...)` returns immutable ordered tensor properties in memory; `convert(...)` delegates to it and optionally writes artifacts | ☐ |
 | 11.3 | `conversion_stats: dict` attribute tracks per-stage timing and resource metrics | ☐ |
 | 11.4 | Parse flow: preprocess → type-detect → [fast-path or tokenize → AST parse → optimize → flatten → convert_to_tensor]. Type detection happens BEFORE AST parsing, enabling fast-path skip for simple constraint types | ☐ |
@@ -272,10 +272,10 @@ tests/
 ├── test_arch/                 # architecture/import enforcement
 ├── test_benchmarks/           # integration tests (opt-in)
 └── test_units/
-    ├── test_ast/
+    ├── test__ast/
     │   ├── __init__.py
     │   └── test_<concern>.py
-    ├── test_fast_type/
+    ├── test__fast_type/
     │   ├── __init__.py
     │   └── test_<concern>.py
     └── test_torchvnnlib/
@@ -290,7 +290,7 @@ tests/
 | 13.1 | **Test file naming**: `test_<concern>.py` — `test_expr.py`, `test_parse.py`, `test_backend.py` | ☐ |
 | 13.2 | `__init__.py` at leaf `test_<pkg>/` level only (collision avoidance) | ☐ |
 | 13.3 | **No pytest markers** except `@pytest.mark.parametrize` | ☐ |
-| 13.4 | `pytest.importorskip("torch")` at the top of torch-dependent test files | ☐ |
+| 13.4 | Torch-dependent tests import `torch` normally so missing dev dependencies fail closed | ☐ |
 | 13.5 | AST round-trip tests: parse → repr → re-parse, verify structural equality | ☐ |
 | 13.6 | Backend tests: parametrize over `[TorchBackend(), NumpyBackend()]` for cross-backend consistency | ☐ |
 | 13.7 | VNN-LIB fixtures defined as string constants in test files or conftest | ☐ |
@@ -304,7 +304,7 @@ tests/
 
 | # | Rule | Pass/Fail |
 |---|------|-----------|
-| 14.1 | **IntEnum with `@unique`**: All enums use `IntEnum` with `@unique` decorator (e.g., `VNNLIBType` in `fast_type/_enums.py`) | ☐ |
+| 14.1 | **IntEnum with `@unique`**: All enums use `IntEnum` with `@unique` decorator (e.g., `VNNLIBType` in `_fast_type/_enums.py`) | ☐ |
 | 14.2 | **Placement**: Subpackage-local enums in `<subfolder>/_enums.py` | ☐ |
 | 14.3 | **Class naming**: PascalCase with categorical suffix — `Type`, `Mode`, `Status`, `Strategy`. Never suffix with `Enum` | ☐ |
 | 14.4 | **Member naming**: `UPPER_SNAKE_CASE`, 1-3 words. Must be unique within the class | ☐ |
@@ -332,10 +332,10 @@ tests/
 | # | Rule | Pass/Fail |
 |---|------|-----------|
 | 16.1 | **`__init__.py` facade pattern**: import from private `_*.py` modules, re-export public names via `__all__` | ☐ |
-| 16.2 | **ast/ subpackage**: depends only on stdlib (no numpy, no torch) | ☐ |
-| 16.3 | **fast_type/ subpackage**: depends on numpy and ast. Type1 processor may import from root modules (`_backend`, `_to_tensor`) for complex expressions; Type2-5 import only from `_utils` and `_backend` | ☐ |
+| 16.2 | **_ast/ subpackage**: depends only on stdlib (no numpy, no torch) | ☐ |
+| 16.3 | **_fast_type/ subpackage**: depends on numpy and ast. Type1 processor may import from root modules (`_backend`, `_to_tensor`) for complex expressions; Type2-5 import only from `_utils` and `_backend` | ☐ |
 | 16.4 | **Root modules** (`_backend.py`, `_to_tensor.py`, `_torchvnnlib.py`): depend on ast and fast_type | ☐ |
-| 16.5 | **Dependency flow**: `ast/ → fast_type/ → root modules` (no circular imports). Lazy imports inside function bodies permitted to break circular deps between `_fast_type_detect` and processors | ☐ |
+| 16.5 | **Dependency flow**: `_ast/ → _fast_type/ → root modules` (no circular imports). Lazy imports inside function bodies permitted to break circular deps between `_fast_type_detect` and processors | ☐ |
 
 ---
 
@@ -378,5 +378,5 @@ class TorchVNNLIB:
 | 17.5 | **Output format**: first line `ToolName: action`, stage lines `  Stage: description (0.XXXXs)`, final line `  Total: 0.XXXXs` | ☐ |
 | 17.6 | **`warnings.warn()` for recoverable errors** — never `logger.warning()`. Warnings independent of verbose flag | ☐ |
 | 17.7 | **`raise ValueError/RuntimeError` for fatal errors** — never `logger.error()` | ☐ |
-| 17.8 | **No `print()` for diagnostic output** — except `ast/_print.py` debug utility which is intentional | ☐ |
+| 17.8 | **No `print()` for diagnostic output** — except `_ast/_print.py` debug utility which is intentional | ☐ |
 | 17.9 | **Timing**: `t = time.perf_counter()` always called (nanosecond overhead) | ☐ |

@@ -1,7 +1,7 @@
 """Comprehensive unit tests for AST expression printing - Phase 5 coverage.
 
 This module provides extensive test coverage for the print_expr() function
-in torchvnnlib.ast._print, focusing on:
+in torchvnnlib._ast._print, focusing on:
 - Printing all expression types (Cst, Var, Add, Sub, Mul, Div, Eq, Leq, Geq, And, Or)
 - Binary operations with different indentation levels
 - N-ary operations with multiple arguments
@@ -17,7 +17,7 @@ from contextlib import redirect_stdout
 
 import pytest
 
-from torchvnnlib.ast._expr import (
+from torchvnnlib._ast._expr import (
     Add,
     And,
     Cst,
@@ -31,7 +31,7 @@ from torchvnnlib.ast._expr import (
     Sub,
     Var,
 )
-from torchvnnlib.ast._print import print_expr
+from torchvnnlib._ast._print import print_expr
 
 
 class TestPrintCstAndVar:

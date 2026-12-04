@@ -22,7 +22,7 @@ src/torchvnnlib/
 ├── _v2.py             # Official-parser adapter, version and gzip ingestion
 ├── _backend.py        # Backend ABC — abstracts torch/numpy ops (modify when: adding backend)
 ├── _to_tensor.py      # AST-to-tensor conversion (modify when: changing output format)
-├── ast/               # General parser — tokenize, parse, optimize, flatten
+├── _ast/               # General parser — tokenize, parse, optimize, flatten
 │   ├── _expr.py       # Expression node classes (Var, Cst, Add, Mul, And, Or, Leq, Geq...)
 │   ├── _tokenize.py   # S-expression tokenizer
 │   ├── _parse.py      # Token stream to AST
@@ -30,7 +30,7 @@ src/torchvnnlib/
 │   ├── _flatten.py    # Normalize nested And/Or into flat structure
 │   ├── _preprocess.py # Variable declaration extraction (n_inputs, n_outputs)
 │   └── _print.py      # AST pretty-printer (debugging)
-└── fast_type/         # Regex-based processors for common patterns (10-100x faster)
+└── _fast_type/         # Regex-based processors for common patterns (10-100x faster)
     ├── _fast_type_detect.py  # VNNLIBType enum + detection logic
     ├── _type1_processor.py   # Simple bounds + simple output constraints
     ├── _type2_processor.py   # Simple bounds + OR-grouped output
@@ -44,19 +44,19 @@ src/torchvnnlib/
 
 | Intent | Primary Modify | Follow-ups | Avoid | Constraints | Failure Signal |
 |--------|---------------|------------|-------|-------------|----------------|
-| Add fast type processor | `fast_type/_typeN_processor.py` (new) | `_fast_type_detect.py` (enum + detection), `_torchvnnlib.py` (dispatch), `fast_type/__init__.py` (export) | `ast/` | Must use `Backend` interface (enforced) | `pytest tests/` fails |
-| Add AST expression type | `ast/_expr.py` | `_tokenize.py`, `_parse.py`, `_optimize.py`, `_flatten.py`, `_to_tensor.py`, `ast/__init__.py` | `fast_type/` | Must be immutable dataclass (observed) | `pytest tests/` fails |
-| Add output backend | `_backend.py` | `_torchvnnlib.py` (get_backend routing) | `ast/`, `fast_type/` | Must implement `Backend` ABC (enforced) | `mypy` type errors |
-| Change output structure | `_to_tensor.py` | `fast_type/_type*_processor.py` (must produce same structure) | `ast/` | Both paths must produce identical output (observed) | Tests comparing fast vs AST fail |
-| Fix parsing bug | `ast/_parse.py` or `ast/_tokenize.py` | None | `fast_type/` (separate code path) | — | `pytest tests/` fails |
-| Change 2.0 query semantics | `_query.py`, `_v2.py` | public exports and adapter tests | legacy `ast/`, `fast_type/` | Upstream AST stays private | V2 query tests fail |
+| Add fast type processor | `_fast_type/_typeN_processor.py` (new) | `_fast_type_detect.py` (enum + detection), `_torchvnnlib.py` (dispatch), `_fast_type/__init__.py` (export) | `_ast/` | Must use `Backend` interface (enforced) | `pytest tests/` fails |
+| Add AST expression type | `_ast/_expr.py` | `_tokenize.py`, `_parse.py`, `_optimize.py`, `_flatten.py`, `_to_tensor.py`, `_ast/__init__.py` | `_fast_type/` | Must be immutable dataclass (observed) | `pytest tests/` fails |
+| Add output backend | `_backend.py` | `_torchvnnlib.py` (get_backend routing) | `_ast/`, `_fast_type/` | Must implement `Backend` ABC (enforced) | `mypy` type errors |
+| Change output structure | `_to_tensor.py` | `_fast_type/_type*_processor.py` (must produce same structure) | `_ast/` | Both paths must produce identical output (observed) | Tests comparing fast vs AST fail |
+| Fix parsing bug | `_ast/_parse.py` or `_ast/_tokenize.py` | None | `_fast_type/` (separate code path) | — | `pytest tests/` fails |
+| Change 2.0 query semantics | `_query.py`, `_v2.py` | public exports and adapter tests | legacy `_ast/`, `_fast_type/` | Upstream AST stays private | V2 query tests fail |
 
 ## Dependency Rules
 
 | Rule | Source | Failure |
 |------|--------|---------|
-| `fast_type/` imports only from `_backend.py` and `_utils.py` (not `ast/`) | (observed) | Coupling fast path to AST defeats performance purpose |
-| `ast/` modules import only from `_expr.py` and each other | (observed) | Circular imports at runtime |
+| `_fast_type/` imports only from `_backend.py` and `_utils.py` (not `_ast/`) | (observed) | Coupling fast path to AST defeats performance purpose |
+| `_ast/` modules import only from `_expr.py` and each other | (observed) | Circular imports at runtime |
 | No raw `torch.*` or `np.*` in processors — use `Backend` | (enforced) | Backend switching breaks |
 | Absolute imports only (no relative) | (enforced) | `ruff check` TID failure |
 
@@ -97,7 +97,7 @@ src/torchvnnlib/
 
 - All modules: `__docformat__ = "restructuredtext"` and `__all__` required
 - Private modules prefixed with `_` (public API only through `__init__.py`)
-- Expression nodes in `ast/_expr.py` are frozen dataclasses
+- Expression nodes in `_ast/_expr.py` are frozen dataclasses
 - `TensorLike` type alias used everywhere (resolves to `torch.Tensor | np.ndarray`)
 - The official parser is a boundary dependency; its objects never leave `_v2.py`
 - `parse()` rejects 2.x and `parse_query()` rejects legacy input

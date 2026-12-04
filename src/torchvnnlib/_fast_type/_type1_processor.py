@@ -6,6 +6,7 @@ __all__ = ["process_type1"]
 import logging
 import time
 
+from torchvnnlib._ast import And, Or, optimize, parse, tokenize
 from torchvnnlib._backend import Backend, TensorLike
 from torchvnnlib._constraint_row import (
     normalize_neg_zero,
@@ -13,10 +14,9 @@ from torchvnnlib._constraint_row import (
     write_value_bound_row,
     write_value_bound_rows_eq,
 )
+from torchvnnlib._fast_type._utils import convert_simple_input_bounds
 from torchvnnlib._logging import _enable_verbose
 from torchvnnlib._to_tensor import convert_and_output_constrs
-from torchvnnlib.ast import And, Or, optimize, parse, tokenize
-from torchvnnlib.fast_type._utils import convert_simple_input_bounds
 
 _logger = logging.getLogger(__name__)
 

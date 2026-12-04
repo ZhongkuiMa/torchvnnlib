@@ -8,8 +8,8 @@ bug fixes. Follows principles: broad code coverage, all logics, error handling, 
 
 import pytest
 
-from torchvnnlib.fast_type import process_type2
-from torchvnnlib.fast_type._fast_type_detect import parse_simple_patterns
+from torchvnnlib._fast_type import process_type2
+from torchvnnlib._fast_type._fast_type_detect import parse_simple_patterns
 
 
 class TestType2BasicProcessing:

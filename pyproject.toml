@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=65.0", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,14 +8,13 @@ version = "2026.11.1"
 description = "VNN-specific utilities and abstractions for PyTorch"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
-    {name = "Zhongkui Ma", email = "zhongkui@example.com"}
+    {name = "ZhongkuiMa", email = "zhongkuima0419@gmail.com"}
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -31,6 +30,7 @@ torch = [
     "torch==2.3.1",
 ]
 dev = [
+    "build==1.3.0",
     "pytest==9.0.2",
     "pytest-cov==7.1.0",
     "pytest-timeout==2.4.0",

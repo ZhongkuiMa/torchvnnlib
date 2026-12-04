@@ -9,8 +9,8 @@ import warnings
 
 import pytest
 
-from torchvnnlib.ast._expr import Add, And, Cst, Expr, Geq, Leq, Mul, Or, Var
-from torchvnnlib.ast._optimize import optimize
+from torchvnnlib._ast._expr import Add, And, Cst, Expr, Geq, Leq, Mul, Or, Var
+from torchvnnlib._ast._optimize import optimize
 
 
 class TestOptimizeBasic:

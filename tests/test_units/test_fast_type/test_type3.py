@@ -10,8 +10,8 @@ Target coverage: All 20 missed statements in _type3_processor.py (73% -> >92%)
 
 import pytest
 
-from torchvnnlib.fast_type import process_type3
-from torchvnnlib.fast_type._fast_type_detect import parse_simple_patterns
+from torchvnnlib._fast_type import process_type3
+from torchvnnlib._fast_type._fast_type_detect import parse_simple_patterns
 
 
 class TestType3BasicProcessing:

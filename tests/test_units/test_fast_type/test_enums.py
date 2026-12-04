@@ -5,7 +5,7 @@ Verifies enum member values, repr, uniqueness, and membership properties.
 
 import pytest
 
-from torchvnnlib.fast_type._enums import VNNLIBType
+from torchvnnlib._fast_type._enums import VNNLIBType
 
 
 class TestVNNLIBTypeValues:

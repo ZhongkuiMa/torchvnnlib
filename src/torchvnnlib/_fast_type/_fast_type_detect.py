@@ -12,13 +12,13 @@ import logging
 import time
 from typing import TypedDict
 
-from torchvnnlib._logging import _enable_verbose
-from torchvnnlib.fast_type._enums import VNNLIBType
-from torchvnnlib.fast_type._utils import (
+from torchvnnlib._fast_type._enums import VNNLIBType
+from torchvnnlib._fast_type._utils import (
     SIMPLE_INPUT_BOUND_PATTERN,
     SIMPLE_OUTPUT_BOUND_PATTERN,
     SIMPLE_OUTPUT_CONSTRAINT_PATTERN,
 )
+from torchvnnlib._logging import _enable_verbose
 
 
 # Public structural type for :func:`parse_simple_patterns` results. Replaces

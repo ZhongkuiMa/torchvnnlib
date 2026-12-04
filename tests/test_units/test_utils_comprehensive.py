@@ -15,7 +15,7 @@ Target coverage: All 40 missed statements in _utils.py (79% -> >92%)
 
 import pytest
 
-from torchvnnlib.fast_type._utils import (
+from torchvnnlib._fast_type._utils import (
     INPUT_BOUND_INNER_PATTERN,
     OUTPUT_BOUND_INNER_PATTERN,
     OUTPUT_CONSTRAINT_INNER_PATTERN,

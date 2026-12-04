@@ -1,7 +1,7 @@
 """Comprehensive unit tests for AST flattening - Phase 5 coverage.
 
 This module provides extensive test coverage for internal flatten functions
-in torchvnnlib.ast._flatten, focusing on:
+in torchvnnlib._ast._flatten, focusing on:
 - _flatten_and_expr() with valid And expressions
 - _check_or_expr() validation of Or expressions
 - _check_and_expr() validation of And expressions
@@ -17,8 +17,8 @@ Target coverage: All 25 missed statements in _flatten.py (78% -> >92%)
 
 import pytest
 
-from torchvnnlib.ast._expr import Add, And, Cst, Eq, Expr, Geq, Leq, Mul, Or, Var
-from torchvnnlib.ast._flatten import (
+from torchvnnlib._ast._expr import Add, And, Cst, Eq, Expr, Geq, Leq, Mul, Or, Var
+from torchvnnlib._ast._flatten import (
     _build_input_expr_list,
     _build_output_expr_list,
     _check_and_expr,

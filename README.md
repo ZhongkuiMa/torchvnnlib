@@ -34,8 +34,10 @@ VNN-LIB 2.0 uses a separate API because named networks, shaped tensors, and
 general query expressions cannot be represented by the legacy tensor tuple:
 
 ```python
-version = TorchVNNLIB.detect_version("query.vnnlib.gz")
-query = TorchVNNLIB.parse_query("query.vnnlib.gz")
+from torchvnnlib import detect_version, parse_query
+
+version = detect_version("query.vnnlib.gz")
+query = parse_query("query.vnnlib.gz")
 print(version, query.networks, query.branches, query.capabilities)
 print(query.parse_backend)  # official-ast or canonical-stream
 ```

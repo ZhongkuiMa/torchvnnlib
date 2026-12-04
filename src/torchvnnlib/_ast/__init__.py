@@ -28,7 +28,7 @@ __all__ = [
     "tokenize",
 ]
 
-from torchvnnlib.ast._expr import (
+from torchvnnlib._ast._expr import (
     Add,
     And,
     BinaryOp,
@@ -44,9 +44,9 @@ from torchvnnlib.ast._expr import (
     Sub,
     Var,
 )
-from torchvnnlib.ast._flatten import flatten
-from torchvnnlib.ast._optimize import optimize
-from torchvnnlib.ast._parse import parse
-from torchvnnlib.ast._preprocess import preprocess_vnnlib
-from torchvnnlib.ast._print import print_expr
-from torchvnnlib.ast._tokenize import tokenize
+from torchvnnlib._ast._flatten import flatten
+from torchvnnlib._ast._optimize import optimize
+from torchvnnlib._ast._parse import parse
+from torchvnnlib._ast._preprocess import preprocess_vnnlib
+from torchvnnlib._ast._print import print_expr
+from torchvnnlib._ast._tokenize import tokenize

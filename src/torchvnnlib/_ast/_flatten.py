@@ -6,7 +6,7 @@ __all__ = ["flatten"]
 import itertools
 from typing import cast
 
-from torchvnnlib.ast._expr import And, Cst, Eq, Expr, Geq, Leq, Or, Var
+from torchvnnlib._ast._expr import And, Cst, Eq, Expr, Geq, Leq, Or, Var
 
 
 def _check_input_bound_expr(expr: Expr):
