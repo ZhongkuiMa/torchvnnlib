@@ -43,79 +43,82 @@ class ParsedPatterns(TypedDict):
 _logger = logging.getLogger(__name__)
 
 
-def _comparison_kind(expr: Expr) -> str | None:
-    """Return the variable family for a comparison implemented by fast lowering."""
+def _comparison_form(expr: Expr) -> str | None:
+    """Return the exact terminal form implemented by a fast lowering."""
     if not isinstance(expr, Leq | Geq | Eq):
         return None
     left = expr.left
     right = expr.right
     if isinstance(left, Var) and isinstance(right, Cst):
-        return left.var_type
+        return f"{left.var_type}_BOUND"
     if (
         isinstance(expr, Leq | Geq)
         and isinstance(left, Var)
         and isinstance(right, Var)
         and left.var_type == right.var_type == "Y"
     ):
-        return "Y"
+        return "Y_COMPARE"
     return None
 
 
 def _disjunction_kind(expr: Expr) -> str | None:
-    """Validate every child of ``(or (and cmp+) ...)`` and classify it."""
+    """Match one OR against the exact grammar of its fast processor."""
     if not isinstance(expr, Or) or not expr.args:
         return None
-    kinds: set[str] = set()
+    branch_forms: list[set[str]] = []
     for branch in expr.args:
         if not isinstance(branch, And) or not branch.args:
             return None
+        forms: set[str] = set()
         for comparison in branch.args:
-            kind = _comparison_kind(comparison)
-            if kind is None:
+            form = _comparison_form(comparison)
+            if form is None:
                 return None
-            kinds.add(kind)
-    if kinds == {"X"}:
+            forms.add(form)
+        branch_forms.append(forms)
+    all_forms = set().union(*branch_forms)
+    if all_forms == {"X_BOUND"}:
         return "X"
-    if kinds == {"Y"}:
+    if all_forms <= {"Y_BOUND", "Y_COMPARE"}:
         return "Y"
-    if kinds == {"X", "Y"}:
+    if all(forms == {"X_BOUND", "Y_BOUND"} for forms in branch_forms):
         return "MIXED"
     return None
 
 
 def _classify_strict_exprs(assertions: list[Expr]) -> VNNLIBType:
-    """Classify fully parsed assertions whose terminals all have fast semantics."""
-    flags = {
-        "simple_input": False,
-        "simple_output": False,
-        "or_input": False,
-        "or_output": False,
-        "or_mixed": False,
-    }
+    """Match all assertions against one processor's complete ordered grammar."""
+    forms: list[str] = []
     for assertion in assertions:
-        comparison_kind = _comparison_kind(assertion)
-        if comparison_kind == "X":
-            flags["simple_input"] = True
+        comparison_form = _comparison_form(assertion)
+        if comparison_form == "X_BOUND":
+            forms.append("simple_input")
             continue
-        if comparison_kind == "Y":
-            flags["simple_output"] = True
+        if comparison_form in {"Y_BOUND", "Y_COMPARE"}:
+            forms.append("simple_output")
             continue
         disjunction_kind = _disjunction_kind(assertion)
         if disjunction_kind == "X":
-            flags["or_input"] = True
+            forms.append("or_input")
         elif disjunction_kind == "Y":
-            flags["or_output"] = True
+            forms.append("or_output")
         elif disjunction_kind == "MIXED":
-            flags["or_mixed"] = True
+            forms.append("or_mixed")
         else:
             return VNNLIBType.COMPLEX
-    return _classify_type_by_patterns(
-        flags["simple_input"],
-        flags["simple_output"],
-        flags["or_input"],
-        flags["or_output"],
-        flags["or_mixed"],
-    )
+
+    form_set = set(forms)
+    if form_set == {"simple_input", "simple_output"}:
+        return VNNLIBType.TYPE1
+    if forms.count("or_output") == 1 and form_set == {"simple_input", "or_output"}:
+        return VNNLIBType.TYPE2
+    if forms.count("or_input") == 1 and form_set == {"or_input", "simple_output"}:
+        return VNNLIBType.TYPE3
+    if forms == ["or_input", "or_output"]:
+        return VNNLIBType.TYPE4
+    if forms == ["or_mixed"]:
+        return VNNLIBType.TYPE5
+    return VNNLIBType.COMPLEX
 
 
 def fast_detect_type(lines: list[str], verbose: bool = False) -> VNNLIBType:
@@ -241,46 +244,3 @@ def parse_simple_patterns(lines: list[str], verbose: bool = False) -> ParsedPatt
         _logger.info(f"    Complex lines: {len(complex_lines)}")
 
     return data
-
-
-def _classify_type_by_patterns(
-    has_simple_input: bool,
-    has_simple_output: bool,
-    has_or_and_input: bool,
-    has_or_and_output: bool,
-    has_or_and_mixed: bool,
-) -> VNNLIBType:
-    """Classify VNN-LIB type using pattern matching lookup table.
-
-    Type1: Simple inputs + Simple outputs.
-    Type2: OR(AND) inputs + Simple outputs.
-    Type3: Simple inputs + OR(AND) outputs.
-    Type4: OR(AND) inputs + OR(AND) outputs.
-    Type5: Mixed OR(AND) with both X and Y.
-    COMPLEX: Everything else.
-
-    :param has_simple_input: Pattern (1) -- ``(assert X_``.
-    :param has_simple_output: Pattern (2) -- ``(assert Y_``.
-    :param has_or_and_input: Pattern (3) -- ``(assert (or (and X_``.
-    :param has_or_and_output: Pattern (4) -- ``(assert (or (and Y_``.
-    :param has_or_and_mixed: Pattern (5) -- ``(assert (or (and`` with both X and Y.
-    :return: VNNLIBType enum value.
-    """
-    # Pattern lookup: (simple_in, simple_out, or_in, or_out, mixed) -> Type
-    pattern_key = (
-        has_simple_input,
-        has_simple_output,
-        has_or_and_input,
-        has_or_and_output,
-        has_or_and_mixed,
-    )
-
-    type_patterns = {
-        (True, True, False, False, False): VNNLIBType.TYPE1,
-        (True, False, False, True, False): VNNLIBType.TYPE2,
-        (False, True, True, False, False): VNNLIBType.TYPE3,
-        (False, False, True, True, False): VNNLIBType.TYPE4,
-        (False, False, False, False, True): VNNLIBType.TYPE5,
-    }
-
-    return type_patterns.get(pattern_key, VNNLIBType.COMPLEX)

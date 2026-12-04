@@ -102,6 +102,34 @@ class TestFastDetectType:
 
         assert fast_detect_type(lines) == VNNLIBType.COMPLEX
 
+    def test_type5_requires_every_branch_to_match_processor_grammar(self):
+        """A mixed branch containing Y-vs-Y must use the canonical AST."""
+        lines = [
+            "(assert (or (and (>= X_0 0.0) (<= X_0 1.0) (>= Y_0 Y_1))))",
+        ]
+
+        assert fast_detect_type(lines) == VNNLIBType.COMPLEX
+
+    def test_type2_rejects_multiple_output_disjunctions(self):
+        """The Type2 processor cannot preserve two top-level OR assertions."""
+        lines = [
+            "(assert (>= X_0 0.0))",
+            "(assert (<= X_0 1.0))",
+            "(assert (or (and (>= Y_0 0.0))))",
+            "(assert (or (and (<= Y_0 1.0))))",
+        ]
+
+        assert fast_detect_type(lines) == VNNLIBType.COMPLEX
+
+    def test_type4_requires_input_or_before_output_or(self):
+        """The positional Type4 processor accepts only its canonical order."""
+        lines = [
+            "(assert (or (and (>= Y_0 0.0))))",
+            "(assert (or (and (>= X_0 0.0) (<= X_0 1.0))))",
+        ]
+
+        assert fast_detect_type(lines) == VNNLIBType.COMPLEX
+
 
 class TestParseSimplePatterns:
     """Test simple pattern parsing."""

@@ -722,6 +722,56 @@ class TestTorchVNNLIBExceptionHandling:
 
         assert not converter.conversion_stats
 
+    def test_type5_y_comparison_falls_back_without_losing_constraint(self):
+        """Fast detection must preserve a legal Y-vs-Y mixed property via AST."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            "(declare-const Y_1 Real)",
+            "(assert (or (and (>= X_0 0.0) (<= X_0 1.0) (>= Y_0 Y_1))))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=True,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        properties = converter.parse(lines=lines)
+
+        assert not converter.conversion_stats[""]["used_fast"]
+        output_constraint = properties[0][0][1][0]
+        assert output_constraint.tolist() == [[0.0, 1.0, -1.0]]
+
+    @pytest.mark.parametrize(
+        "assertions",
+        [
+            [
+                "(assert (>= X_0 0.0))",
+                "(assert (<= X_0 1.0))",
+                "(assert (or (and (>= Y_0 0.0))))",
+                "(assert (or (and (<= Y_0 1.0))))",
+            ],
+            [
+                "(assert (or (and (>= Y_0 0.0))))",
+                "(assert (or (and (>= X_0 0.0) (<= X_0 1.0))))",
+            ],
+        ],
+        ids=["duplicate_output_or", "reversed_type4_or"],
+    )
+    def test_ambiguous_or_layouts_fail_closed_in_canonical_parser(self, assertions):
+        """Unsupported OR multiplicity/order cannot be weakened by a fast parser."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            *assertions,
+        ]
+        converter = TorchVNNLIB(detect_fast_type=True, use_parallel=False)
+
+        with pytest.raises(ValueError, match=r"More than one Or expression|Nested And expression"):
+            converter.parse(lines=lines)
+
+        assert not converter.conversion_stats
+
 
 class TestTorchVNNLIBType3Processing:
     """Test TYPE3 VNN-LIB processing (OR inputs + simple outputs)."""
