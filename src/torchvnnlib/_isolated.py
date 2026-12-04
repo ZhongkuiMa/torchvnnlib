@@ -64,6 +64,13 @@ def parse_query_isolated(
     ``cache_dir`` derives the entry name from the source digest computed here,
     avoiding a second full source read in callers.  It is mutually exclusive
     with an explicit ``cache_path``.
+
+    :param path: Property file to parse in the child process.
+    :param cache_path: Optional explicit cache entry path.
+    :param cache_dir: Optional directory for a content-addressed cache entry.
+    :return: Parsed query loaded from the worker output or a valid cache entry.
+    :raises ValueError: When both cache location forms are supplied.
+    :raises RuntimeError: When the isolated parser process fails.
     """
     if cache_path is not None and cache_dir is not None:
         raise ValueError("cache_path and cache_dir are mutually exclusive")

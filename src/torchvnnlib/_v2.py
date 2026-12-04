@@ -71,7 +71,13 @@ def _source_prefix(path: str | Path) -> str:
 def detect_version(
     path: str | Path = "", *, lines: list[str] | tuple[str, ...] | None = None
 ) -> VNNLibVersion:
-    """Detect the declared language version, defaulting headerless files to 1.0."""
+    """Detect the declared language version, defaulting headerless files to 1.0.
+
+    :param path: Property file to inspect when ``lines`` is not supplied.
+    :param lines: Optional in-memory property source, which takes precedence over ``path``.
+    :return: Declared language version, or VNN-LIB 1.0 for a headerless source.
+    :raises ValueError: When the version declaration is malformed or is not the first statement.
+    """
     source = _source_text(path, lines) if lines is not None else _source_prefix(path)
     text = "\n".join(line.split(";", maxsplit=1)[0] for line in source.splitlines()).lstrip()
     token = _VERSION_TOKEN_RE.search(text)
@@ -289,7 +295,13 @@ def _contains_nonlinear(expression: VNNLibExpression) -> bool:
 def parse_query(
     path: str | Path = "", *, lines: list[str] | tuple[str, ...] | None = None
 ) -> VNNLibQuery:
-    """Parse a VNN-LIB 2.0 query into TorchVNNLIB's stable owned IR."""
+    """Parse a VNN-LIB 2.0 query into TorchVNNLIB's stable owned IR.
+
+    :param path: Property file to parse when ``lines`` is not supplied.
+    :param lines: Optional in-memory property source, which takes precedence over ``path``.
+    :return: Parsed query represented by TorchVNNLIB-owned immutable records.
+    :raises ValueError: When the source is not supported VNN-LIB 2.0 or violates query rules.
+    """
     text = _source_text(path, lines) if lines is not None else None
     version = detect_version(path, lines=[text] if text is not None else None)
     if version == VNNLibVersion(1, 0):
