@@ -116,6 +116,24 @@ def _write_property(
         executor.map(save, and_properties, or_folder_paths)
 
 
+def _validate_fast_properties(
+    and_properties: list[list[tuple[TensorLike, list[TensorLike]]]],
+    backend: Backend,
+) -> None:
+    """Reject incomplete or tautological sentinel results from a fast parser."""
+    if not and_properties or any(not group for group in and_properties):
+        raise ValueError("Fast parser produced no properties")
+
+    for group in and_properties:
+        for input_bounds, output_constrs in group:
+            if bool(backend.isnan(input_bounds).any()):
+                raise ValueError("Fast parser produced incomplete input bounds")
+            if not output_constrs:
+                raise ValueError("Fast parser produced no output constraints")
+            if any(not bool((output_constr != 0).any()) for output_constr in output_constrs):
+                raise ValueError("Fast parser produced an all-zero output constraint")
+
+
 class TorchVNNLIB:
     """VNN-LIB to tensor converter supporting PyTorch and NumPy backends.
 
@@ -352,6 +370,8 @@ class TorchVNNLIB:
             and_properties = None
             try:
                 and_properties = self._process_by_type(vnnlib_type, lines, n_inputs, n_outputs)
+                if and_properties is not None:
+                    _validate_fast_properties(and_properties, self.backend)
                 use_type_processor = and_properties is not None
             except Exception as e:  # noqa: BLE001
                 fallback_reason = str(e)[:100]

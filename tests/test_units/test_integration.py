@@ -85,8 +85,8 @@ class TestEndToEndConversion:
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
 
-(assert (or (and (<= X_0 0.3) (<= Y_0 0.5))
-            (and (>= X_0 0.7) (>= Y_0 0.7))))
+(assert (or (and (>= X_0 0.0) (<= X_0 0.3) (<= Y_0 0.5))
+            (and (>= X_0 0.7) (<= X_0 1.0) (>= Y_0 0.7))))
 """
         with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
             f.write(vnnlib_content)

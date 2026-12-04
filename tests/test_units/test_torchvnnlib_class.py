@@ -609,6 +609,22 @@ class TestTorchVNNLIBExceptionHandling:
         with pytest.raises(ValueError, match="out of range"):
             converter.parse(lines=lines)
 
+    def test_unrecognized_fast_output_constraint_falls_back(self):
+        """An unsupported fast expression must not become a tautological zero row."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            "(assert (or (and (>= X_0 0.0) (<= X_0 1.0) (>= (+ Y_0 1.0) 0.0))))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=True,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        with pytest.raises(NotImplementedError, match="Only Var and Cst supported"):
+            converter.parse(lines=lines)
+
 
 class TestTorchVNNLIBType3Processing:
     """Test TYPE3 VNN-LIB processing (OR inputs + simple outputs)."""
