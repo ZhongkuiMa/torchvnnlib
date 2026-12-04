@@ -226,14 +226,14 @@ def test_file_correctness_parametrized(vnnlib_file, backend, torch_available):
     # Convert with type-based
     try:
         converter_type = TorchVNNLIB(verbose=False, detect_fast_type=True, output_format=backend)
-        converter_type.convert(vnnlib_file, target_folder_path=type_path)
+        converter_type.convert(vnnlib_file, target_folder_path=type_path, overwrite=True)
     except (OSError, RuntimeError, ValueError) as e:
         pytest.fail(f"Type-based conversion failed: {e}")
 
     # Convert with AST
     try:
         converter_ast = TorchVNNLIB(verbose=False, detect_fast_type=False, output_format=backend)
-        converter_ast.convert(vnnlib_file, target_folder_path=ast_path)
+        converter_ast.convert(vnnlib_file, target_folder_path=ast_path, overwrite=True)
     except (OSError, RuntimeError, ValueError) as e:
         pytest.fail(f"AST conversion failed: {e}")
 
@@ -268,7 +268,7 @@ def _convert_vnnlib(
     label = "Type-based" if detect_fast else "AST"
     try:
         converter = TorchVNNLIB(verbose=False, detect_fast_type=detect_fast, output_format=backend)
-        converter.convert(vnnlib_path, target_folder_path=output_path)
+        converter.convert(vnnlib_path, target_folder_path=output_path, overwrite=True)
         if verbose:
             print(f"  {label}: OK")
         return True

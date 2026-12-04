@@ -112,7 +112,11 @@ def test_benchmark_conversion(benchmark_dir, test_dir, results_dir):
             vnnlib_file = Path(vnnlib_path)
             property_name = vnnlib_file.stem
             output_folder = results_dir / benchmark_name / property_name
-            converter.convert(vnnlib_path, target_folder_path=str(output_folder))
+            converter.convert(
+                vnnlib_path,
+                target_folder_path=str(output_folder),
+                overwrite=True,
+            )
 
             success_count += 1
 
