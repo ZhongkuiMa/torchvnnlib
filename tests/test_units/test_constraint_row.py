@@ -113,6 +113,15 @@ class TestWriteCompareRow:
         assert row[1] == 1.0
         assert row[3] == -1.0
 
+    @pytest.mark.parametrize("op", ["<=", ">="])
+    def test_same_variable_is_tautology(self, op):
+        """Comparing a variable with itself must leave the zero row unchanged."""
+        row = np.zeros((5,))
+
+        write_compare_row(row, idx1=2, idx2=2, op=op)
+
+        np.testing.assert_array_equal(row, np.zeros((5,)))
+
     def test_rejects_2d(self):
         bad = np.zeros((1, 5))
         with pytest.raises(ValueError, match="1-D row view"):

@@ -179,6 +179,8 @@ def write_compare_row(row: TensorLike, idx1: int, idx2: int, op: Literal["<=", "
     """
     _check_row_var_index(row, idx1)
     _check_row_var_index(row, idx2)
+    if idx1 == idx2:
+        return
     if op == "<=":
         row[idx1 + 1] = -1.0
         row[idx2 + 1] = 1.0

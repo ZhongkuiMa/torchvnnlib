@@ -625,6 +625,27 @@ class TestTorchVNNLIBExceptionHandling:
         with pytest.raises(NotImplementedError, match="Only Var and Cst supported"):
             converter.parse(lines=lines)
 
+    def test_explicit_tautology_is_preserved_by_ast_fallback(self):
+        """A real tautology remains valid after rejecting the fast zero sentinel."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const Y_0 Real)",
+            "(assert (>= X_0 0.0))",
+            "(assert (<= X_0 1.0))",
+            "(assert (>= Y_0 Y_0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=True,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        properties = converter.parse(lines=lines)
+
+        assert not converter.conversion_stats[""]["used_fast"]
+        output_constraint = properties[0][0][1][0]
+        assert not bool((output_constraint != 0).any())
+
 
 class TestTorchVNNLIBType3Processing:
     """Test TYPE3 VNN-LIB processing (OR inputs + simple outputs)."""
