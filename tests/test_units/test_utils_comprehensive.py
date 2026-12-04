@@ -337,14 +337,10 @@ class TestParseDualOrBlocks:
         assert isinstance(output_constrs_list, list)
 
     def test_insufficient_or_blocks(self, backend):
-        """Test with insufficient OR blocks."""
+        """TYPE4 parsing rejects an incomplete dual-OR structure."""
         lines = ["(assert (or (and (<=  X_0  0.5))))"]
-        input_bounds_list, output_constrs_list = parse_dual_or_blocks(
-            lines, n_inputs=1, n_outputs=1, backend=backend
-        )
-        # Should return NaN for missing blocks
-        assert len(input_bounds_list) >= 1
-        assert len(output_constrs_list) >= 1
+        with pytest.raises(ValueError, match="requires ordered input and output"):
+            parse_dual_or_blocks(lines, n_inputs=1, n_outputs=1, backend=backend)
 
 
 class TestConvertSimpleInputBounds:

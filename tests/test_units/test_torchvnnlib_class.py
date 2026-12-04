@@ -763,6 +763,26 @@ class TestTorchVNNLIBExceptionHandling:
         output_constraint = properties[0][0][1][0]
         assert output_constraint.tolist() == [[0.0, 1.0, -1.0]]
 
+    def test_partial_fast_input_branch_falls_back_and_fails_closed(self):
+        """A fast branch cannot publish NaN slots for undeclared input bounds."""
+        lines = [
+            "(declare-const X_0 Real)",
+            "(declare-const X_1 Real)",
+            "(declare-const Y_0 Real)",
+            "(assert (or (and (>= X_0 0.0) (<= X_0 1.0))))",
+            "(assert (>= Y_0 0.0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=True,
+            output_format="numpy",
+            use_parallel=False,
+        )
+
+        with pytest.raises(ValueError, match=r"Nested And expression|Missing input bounds"):
+            converter.parse(lines=lines)
+
+        assert not converter.conversion_stats
+
     @pytest.mark.parametrize(
         "assertions",
         [

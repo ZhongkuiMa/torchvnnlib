@@ -48,6 +48,19 @@ TensorProperty = tuple[TensorLike, tuple[TensorLike, ...]]
 TensorProperties = tuple[tuple[TensorProperty, ...], ...]
 
 
+def _fast_input_bounds_are_complete(
+    properties: list[list[tuple[TensorLike, list[TensorLike]]]],
+    backend: Backend,
+) -> bool:
+    """Return whether every fast-path property assigns every input bound."""
+    for group in properties:
+        for input_bounds, _output_constraints in group:
+            nan_indices = backend.where(backend.isnan(input_bounds))
+            if any(len(axis_indices) > 0 for axis_indices in nan_indices):
+                return False
+    return True
+
+
 class ConversionStats(TypedDict):
     """Schema for per-file conversion statistics recorded by :class:`TorchVNNLIB`.
 
@@ -413,10 +426,14 @@ class TorchVNNLIB:
             vnnlib_type = fast_detect_type(lines, verbose=self.verbose)
             detected_type = vnnlib_type
 
-            and_properties = None
             and_properties = self._process_by_type(vnnlib_type, lines, n_inputs, n_outputs)
+            if and_properties is not None and not _fast_input_bounds_are_complete(
+                and_properties, self.backend
+            ):
+                and_properties = None
+                fallback_reason = "incomplete-fast-input-bounds"
             use_type_processor = and_properties is not None
-            if not use_type_processor:
+            if not use_type_processor and fallback_reason is None:
                 fallback_reason = "unsupported-fast-syntax"
 
         if not use_type_processor:

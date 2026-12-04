@@ -9,8 +9,6 @@ verbose output substrings, fallback path (no AND blocks), edge cases.
 
 __docformat__ = "restructuredtext"
 
-import math
-
 import pytest
 
 from torchvnnlib._fast_type._type5_processor import process_type5
@@ -177,54 +175,22 @@ class TestType5NumericValues:
         assert found_geq, "did not find the expected (>= Y_0 -1.0) constraint row"
 
 
-class TestType5FallbackPath:
-    """Test the fallback when no (and ...) blocks are found in the lines."""
+class TestType5MalformedStructure:
+    """Test fail-closed behavior for incomplete direct fast-path calls."""
 
-    def test_no_and_blocks_returns_nan_input_zeros_output(self, backend):
-        """Lines with no '(and ' substring trigger the fallback in _parse_top_level_or.
-
-        The fallback returns one property with NaN input_bounds and zeros output.
-        """
-        # No '(and ...' substring, so parts[1:] will be empty
+    def test_no_and_blocks_raises(self, backend):
+        """Missing branches cannot fabricate a property."""
         lines = [
             "(assert (<= X_0 1.0))",
             "(assert (>= X_0 0.0))",
         ]
-        result = process_type5(lines, n_inputs=2, n_outputs=3, backend=backend)
+        with pytest.raises(ValueError, match="requires at least one complete AND branch"):
+            process_type5(lines, n_inputs=2, n_outputs=3, backend=backend)
 
-        assert len(result) == 1, "always one AND group"
-        assert len(result[0]) == 1, "fallback yields exactly one property"
-        input_bounds, output_constrs = result[0][0]
-
-        assert tuple(input_bounds.shape) == (2, 2), (
-            f"fallback input_bounds shape must be (2, 2), got {tuple(input_bounds.shape)}"
-        )
-        ib = backend.to_numpy(input_bounds) if hasattr(backend, "to_numpy") else input_bounds
-        assert all(math.isnan(float(ib[i, j])) for i in range(2) for j in range(2)), (
-            "fallback input_bounds must be all-NaN"
-        )
-
-        assert len(output_constrs) == 1, "fallback must have one output constraint tensor"
-        assert tuple(output_constrs[0].shape) == (1, 4), (
-            f"fallback output constraint shape must be (1, n_outputs+1)=(1, 4), "
-            f"got {tuple(output_constrs[0].shape)}"
-        )
-        oc = (
-            backend.to_numpy(output_constrs[0])
-            if hasattr(backend, "to_numpy")
-            else output_constrs[0]
-        )
-        assert float(oc[0, 0]) == pytest.approx(0.0), "fallback output tensor must be all zeros"
-
-    def test_empty_lines_returns_fallback(self, backend):
-        """Empty input lines also trigger the fallback."""
-        result = process_type5([], n_inputs=1, n_outputs=1, backend=backend)
-
-        assert len(result) == 1
-        assert len(result[0]) == 1
-        input_bounds, _output_constrs = result[0][0]
-        ib = backend.to_numpy(input_bounds) if hasattr(backend, "to_numpy") else input_bounds
-        assert math.isnan(float(ib[0, 0])), "empty lines fallback: input_bounds[0,0] must be NaN"
+    def test_empty_lines_raise(self, backend):
+        """Empty input cannot become a synthetic property."""
+        with pytest.raises(ValueError, match="requires at least one complete AND branch"):
+            process_type5([], n_inputs=1, n_outputs=1, backend=backend)
 
 
 class TestType5VerboseMode:

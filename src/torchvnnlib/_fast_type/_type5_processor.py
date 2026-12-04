@@ -73,9 +73,6 @@ def _parse_top_level_or(
         for block in iter_and_blocks(lines, with_prefix=True)
     ]
 
-    return properties or [
-        (
-            backend.full((n_inputs, 2), float("nan"), dtype="float64"),
-            [backend.zeros((1, n_outputs + 1), dtype="float64")],
-        )
-    ]
+    if not properties:
+        raise ValueError("TYPE5 fast path requires at least one complete AND branch")
+    return properties

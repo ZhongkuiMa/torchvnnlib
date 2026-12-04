@@ -275,10 +275,7 @@ def parse_dual_or_blocks(
     or_parts = content.split("(or ")
 
     if len(or_parts) < 3:
-        return (
-            [backend.full((n_inputs, 2), float("nan"), dtype="float64")],
-            [backend.zeros((1, n_outputs + 1), dtype="float64")],
-        )
+        raise ValueError("TYPE4 fast path requires ordered input and output OR blocks")
 
     input_or_lines = ["(assert (or " + or_parts[1]]
     output_or_lines = ["(assert (or " + or_parts[2]]

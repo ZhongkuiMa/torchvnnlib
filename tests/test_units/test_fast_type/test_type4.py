@@ -9,8 +9,6 @@ verbose output substrings, fallback paths, edge cases.
 
 __docformat__ = "restructuredtext"
 
-import math
-
 import pytest
 
 from torchvnnlib._fast_type._type4_processor import process_type4
@@ -122,53 +120,25 @@ class TestType4CartesianProductStructure:
         )
 
 
-class TestType4FallbackPath:
-    """Test the fallback when fewer than two OR blocks are found in lines."""
+class TestType4MalformedStructure:
+    """Test fail-closed behavior for incomplete direct fast-path calls."""
 
-    def test_no_or_blocks_returns_nan_input_zeros_output(self, backend):
-        """Lines with no OR structure trigger the fallback in parse_dual_or_blocks.
-
-        parse_dual_or_blocks requires len(or_parts) >= 3 (splitting on '(or ').
-        If not met, it returns NaN-filled input bounds and a zeros output tensor.
-        """
+    def test_no_or_blocks_raises(self, backend):
+        """Missing OR structure cannot fabricate a property."""
         lines = [
             "(assert (<= X_0 1.0))",
             "(assert (>= X_0 0.0))",
         ]
-        result = process_type4(lines, n_inputs=2, n_outputs=3, backend=backend)
+        with pytest.raises(ValueError, match="requires ordered input and output"):
+            process_type4(lines, n_inputs=2, n_outputs=3, backend=backend)
 
-        assert len(result) == 1
-        assert len(result[0]) == 1, "fallback yields one OR property"
-        input_bounds, output_constrs = result[0][0]
-
-        assert tuple(input_bounds.shape) == (2, 2), (
-            f"fallback input_bounds shape must be (2, 2), got {tuple(input_bounds.shape)}"
-        )
-        ib = backend.to_numpy(input_bounds) if hasattr(backend, "to_numpy") else input_bounds
-
-        assert all(math.isnan(float(ib[i, j])) for i in range(2) for j in range(2)), (
-            "fallback input_bounds must be all-NaN"
-        )
-
-        assert len(output_constrs) == 1, "fallback output_constrs must have one tensor"
-        assert tuple(output_constrs[0].shape) == (1, 4), (
-            f"fallback output constraint shape must be (1, 4) for n_outputs=3, "
-            f"got {tuple(output_constrs[0].shape)}"
-        )
-
-    def test_single_or_block_also_falls_back(self, backend):
-        """Only one OR block (instead of two) also triggers the fallback."""
+    def test_single_or_block_raises(self, backend):
+        """A single OR block is not a TYPE4 property."""
         lines = [
             "(assert (or (and (<= X_0 0.5) (>= X_0 0.0))))",
         ]
-        result = process_type4(lines, n_inputs=1, n_outputs=1, backend=backend)
-
-        assert len(result) == 1
-        assert len(result[0]) == 1
-        input_bounds, _output_constrs = result[0][0]
-
-        ib = backend.to_numpy(input_bounds) if hasattr(backend, "to_numpy") else input_bounds
-        assert math.isnan(float(ib[0, 0])), "single OR block fallback: input_bounds should be NaN"
+        with pytest.raises(ValueError, match="requires ordered input and output"):
+            process_type4(lines, n_inputs=1, n_outputs=1, backend=backend)
 
 
 class TestType4VerboseMode:
