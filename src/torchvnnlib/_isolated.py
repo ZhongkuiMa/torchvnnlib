@@ -8,10 +8,11 @@ __all__ = ["parse_query_isolated"]
 import hashlib
 import multiprocessing
 import tempfile
+import time
 import traceback
-from contextlib import suppress
 from importlib.metadata import version as distribution_version
 from multiprocessing.connection import Connection, wait
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 from torchvnnlib._query import VNNLibQuery
@@ -25,10 +26,10 @@ from torchvnnlib._v2 import parse_query
 from torchvnnlib._v2_stream import STREAMING_ABI
 
 
-def _source_digest(path: Path) -> str:
-    """Hash the exact source bytes used to identify a cache entry."""
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+def _read_source_snapshot(path: Path) -> tuple[bytes, str]:
+    """Read and hash one immutable source generation for cache identity."""
+    content = path.read_bytes()
+    return content, hashlib.sha256(content).hexdigest()
 
 
 def _cache_entry_name(source_sha256: str) -> str:
@@ -41,7 +42,7 @@ def _cache_entry_name(source_sha256: str) -> str:
 def _worker(
     source: str,
     output: str,
-    source_sha256: str,
+    source_sha256: str | None,
     error_connection: Connection,
 ) -> None:
     """Parse and serialize inside a disposable child process."""
@@ -52,6 +53,65 @@ def _worker(
         raise
     finally:
         error_connection.close()
+
+
+def _stop_worker(process: BaseProcess) -> None:
+    """Terminate a worker without allowing cleanup to block indefinitely."""
+    process.terminate()
+    process.join(timeout=1.0)
+    if process.is_alive():
+        process.kill()
+        process.join(timeout=1.0)
+    if process.is_alive():
+        raise RuntimeError("Isolated VNN-LIB worker did not stop after terminate and kill")
+
+
+def _receive_worker_error(connection: Connection) -> str | None:
+    """Read a ready error pipe while preserving EOF as an absent detail."""
+    try:
+        detail = connection.recv()
+    except EOFError:
+        return None
+    return detail if isinstance(detail, str) else f"worker sent invalid error detail: {detail!r}"
+
+
+def _wait_for_worker(
+    process: BaseProcess,
+    error_receiver: Connection,
+    deadline: float,
+    timeout_seconds: float,
+) -> str | None:
+    """Wait for worker exit within one monotonic deadline and return error detail."""
+    detail = None
+    error_channel_closed = False
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _stop_worker(process)
+                raise TimeoutError(f"Isolated VNN-LIB parsing exceeded {timeout_seconds:g} seconds")
+            waitables = (
+                (process.sentinel,) if error_channel_closed else (error_receiver, process.sentinel)
+            )
+            ready = wait(waitables, timeout=remaining)
+            if process.sentinel in ready:
+                break
+            if error_receiver in ready and detail is None:
+                detail = _receive_worker_error(error_receiver)
+                if detail is None:
+                    error_receiver.close()
+                    error_channel_closed = True
+
+        process.join(timeout=max(0.0, deadline - time.monotonic()))
+        if process.is_alive():
+            _stop_worker(process)
+            raise TimeoutError(f"Isolated VNN-LIB parsing exceeded {timeout_seconds:g} seconds")
+        if detail is None and not error_channel_closed and error_receiver.poll():
+            detail = _receive_worker_error(error_receiver)
+        return detail
+    finally:
+        if not error_channel_closed:
+            error_receiver.close()
 
 
 def parse_query_isolated(
@@ -81,14 +141,19 @@ def parse_query_isolated(
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
     source = Path(path)
-    source_sha256 = _source_digest(source)
-    cache = (
-        Path(cache_path)
-        if cache_path is not None
-        else Path(cache_dir) / _cache_entry_name(source_sha256)
-        if cache_dir is not None
-        else None
-    )
+    source_content: bytes | None = None
+    source_sha256: str | None = None
+    if cache_path is not None or cache_dir is not None:
+        source_content, source_sha256 = _read_source_snapshot(source)
+        assert source_sha256 is not None
+    if cache_path is not None:
+        cache = Path(cache_path)
+    elif cache_dir is not None:
+        if source_sha256 is None:
+            raise AssertionError("cache source digest was not computed")
+        cache = Path(cache_dir) / _cache_entry_name(source_sha256)
+    else:
+        cache = None
     if cache is not None and cache.exists():
         try:
             return load_query(cache, expected_source_sha256=source_sha256)
@@ -100,32 +165,23 @@ def parse_query_isolated(
         temporary_parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=temporary_parent) as directory:
         output = Path(directory) / "query.json"
+        worker_source = source
+        if source_content is not None:
+            worker_source = Path(directory) / source.name
+            worker_source.write_bytes(source_content)
         context = multiprocessing.get_context("spawn")
         error_receiver, error_sender = context.Pipe(duplex=False)
         process = context.Process(
             target=_worker,
-            args=(str(source), str(output), source_sha256, error_sender),
+            args=(str(worker_source), str(output), source_sha256, error_sender),
         )
+        deadline = time.monotonic() + timeout_seconds
         process.start()
         error_sender.close()
-        ready = wait((error_receiver, process.sentinel), timeout=timeout_seconds)
-        if not ready:
-            process.terminate()
-            process.join()
-            error_receiver.close()
-            raise TimeoutError(f"Isolated VNN-LIB parsing exceeded {timeout_seconds:g} seconds")
-        detail = None
-        if error_receiver in ready:
-            with suppress(EOFError):
-                detail = error_receiver.recv()
-        process.join()
+        detail = _wait_for_worker(process, error_receiver, deadline, timeout_seconds)
         if process.exitcode != 0:
-            if detail is None and error_receiver.poll():
-                detail = error_receiver.recv()
             detail = detail or f"worker exited with code {process.exitcode}"
-            error_receiver.close()
             raise RuntimeError(f"Isolated VNN-LIB parsing failed:\n{detail}")
-        error_receiver.close()
         query = load_query(output, expected_source_sha256=source_sha256)
         if cache is not None:
             output.replace(cache)

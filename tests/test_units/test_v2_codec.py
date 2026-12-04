@@ -140,8 +140,14 @@ def test_isolated_parser_terminates_timed_out_worker(tmp_path, monkeypatch):
             self.terminated = True
             self.exitcode = -15
 
-        def join(self):
+        def join(self, timeout=None):
             pass
+
+        def is_alive(self):
+            return self.exitcode is None
+
+        def kill(self):
+            self.exitcode = -9
 
     process = Process()
 
@@ -161,6 +167,72 @@ def test_isolated_parser_terminates_timed_out_worker(tmp_path, monkeypatch):
         TorchVNNLIB.parse_query_isolated(source, timeout_seconds=0.01)
 
     assert process.terminated
+
+
+def test_isolated_parser_does_not_hash_source_without_cache(tmp_path, monkeypatch):
+    """No-cache isolation avoids an unnecessary full parent-process read."""
+    source = tmp_path / "property.vnnlib"
+    source.write_text(QUERY, encoding="utf-8")
+
+    def fail_snapshot(_path):
+        raise AssertionError("source snapshot should not be read")
+
+    monkeypatch.setattr(isolated_module, "_read_source_snapshot", fail_snapshot)
+
+    query = TorchVNNLIB.parse_query_isolated(source)
+
+    assert query.global_input_domain.bound_at(0).lexeme == "-0.2500"
+
+
+def test_isolated_parser_cache_uses_the_hashed_source_snapshot(tmp_path, monkeypatch):
+    """A source rewrite after hashing cannot change the parsed cache generation."""
+    source = tmp_path / "property.vnnlib"
+    cache = tmp_path / "cache.json"
+    source.write_text(QUERY, encoding="utf-8")
+
+    class Process:
+        sentinel = object()
+        exitcode = None
+
+        def __init__(self, target, args):
+            self.target = target
+            self.args = args
+
+        def start(self):
+            source.write_text(MIXED_QUERY, encoding="utf-8")
+            self.target(*self.args)
+            self.exitcode = 0
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return False
+
+    process_holder = {}
+
+    class Context:
+        @staticmethod
+        def Pipe(duplex):  # noqa: N802 - mirror multiprocessing context API
+            return multiprocessing.Pipe(duplex=duplex)
+
+        @staticmethod
+        def Process(*, target, args):  # noqa: N802 - mirror multiprocessing context API
+            process = Process(target, args)
+            process_holder["process"] = process
+            return process
+
+    monkeypatch.setattr(isolated_module.multiprocessing, "get_context", lambda _mode: Context())
+    monkeypatch.setattr(
+        isolated_module,
+        "wait",
+        lambda _objects, timeout: [process_holder["process"].sentinel],
+    )
+
+    query = TorchVNNLIB.parse_query_isolated(source, cache_path=cache)
+
+    assert query.global_input_domain.bound_at(0).lexeme == "-0.2500"
+    assert load_query(cache) == query
 
 
 def test_isolated_worker_reports_write_failures_without_error_file(monkeypatch):
@@ -190,3 +262,14 @@ def test_isolated_worker_reports_write_failures_without_error_file(monkeypatch):
 
     assert "No space left on device" in messages[0]
     assert closed
+
+
+def test_isolated_worker_eof_is_reported_as_missing_detail():
+    """A closed worker pipe cannot leak EOFError from the parent API."""
+
+    class Connection:
+        @staticmethod
+        def recv():
+            raise EOFError
+
+    assert isolated_module._receive_worker_error(Connection()) is None  # noqa: SLF001

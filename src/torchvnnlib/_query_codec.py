@@ -279,5 +279,5 @@ def load_query(path: str | Path, *, expected_source_sha256: str | None = None) -
         return _decode_query(payload_data)
     except VNNLibQueryCodecError:
         raise
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+    except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
         raise VNNLibQueryCodecError("Invalid TorchVNNLIB query cache") from error
