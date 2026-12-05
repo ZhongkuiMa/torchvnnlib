@@ -267,27 +267,27 @@ class TestParseOutputOrBlock:
     def test_single_and_block(self, backend):
         """Test parsing single AND block in OR."""
         lines = ["(assert (or (and (<=  Y_0  0.5))))"]
-        result = parse_output_or_block(lines, n_inputs=0, n_outputs=1, backend=backend)
+        result = parse_output_or_block(lines, n_outputs=1, backend=backend)
         assert isinstance(result, list)
         assert len(result) >= 1
 
     def test_multiple_and_blocks(self, backend):
         """Test parsing multiple AND blocks in OR."""
         lines = ["(assert (or (and (<=  Y_0  0.3)) (and (>=  Y_0  0.7))))"]
-        result = parse_output_or_block(lines, n_inputs=0, n_outputs=1, backend=backend)
+        result = parse_output_or_block(lines, n_outputs=1, backend=backend)
         assert len(result) >= 1
 
     def test_empty_or_block(self, backend):
         """Test parsing empty OR block."""
         lines: list[str] = []
-        result = parse_output_or_block(lines, n_inputs=0, n_outputs=1, backend=backend)
+        result = parse_output_or_block(lines, n_outputs=1, backend=backend)
         # Should return zero bounds
         assert len(result) == 1
 
     def test_or_block_with_constraints(self, backend):
         """Test OR block with output constraints."""
         lines = ["(assert (or (and (<=  Y_0  Y_1)) (and (>=  Y_0  Y_1))))"]
-        result = parse_output_or_block(lines, n_inputs=0, n_outputs=2, backend=backend)
+        result = parse_output_or_block(lines, n_outputs=2, backend=backend)
         assert len(result) >= 1
 
 

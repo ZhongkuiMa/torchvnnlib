@@ -63,7 +63,7 @@ def process_type2(
         _logger.info(f"    Input bounds conversion: {time.perf_counter() - t:.4f}s")
 
     t = time.perf_counter()
-    output_constrs = parse_output_or_block(or_block_lines, n_inputs, n_outputs, backend)
+    output_constrs = parse_output_or_block(or_block_lines, n_outputs, backend)
     if verbose:
         _logger.info(f"    OR block parsing: {time.perf_counter() - t:.4f}s")
     if verbose:

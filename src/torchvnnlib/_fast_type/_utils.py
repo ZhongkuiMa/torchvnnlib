@@ -129,13 +129,11 @@ def parse_input_or_block(
 
 
 def parse_output_or_block(
-    or_block_lines: list[str], n_inputs: int, n_outputs: int, backend: Backend
+    or_block_lines: list[str], n_outputs: int, backend: Backend
 ) -> list[TensorLike]:
     """Parse OR block to extract output constraints using direct pattern matching.
 
     :param or_block_lines: Lines containing OR block expressions.
-
-    :param n_inputs: Number of input variables.
 
     :param n_outputs: Number of output variables.
 
@@ -282,6 +280,6 @@ def parse_dual_or_blocks(
     output_or_lines = ["(assert (or " + or_parts[2]]
 
     input_bounds_list = parse_input_or_block(input_or_lines, n_inputs, backend)
-    output_constrs_list = parse_output_or_block(output_or_lines, n_inputs, n_outputs, backend)
+    output_constrs_list = parse_output_or_block(output_or_lines, n_outputs, backend)
 
     return input_bounds_list, output_constrs_list
