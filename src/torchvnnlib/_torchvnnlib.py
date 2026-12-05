@@ -52,11 +52,17 @@ def _fast_input_bounds_are_complete(
     properties: list[list[tuple[TensorLike, list[TensorLike]]]],
     backend: Backend,
 ) -> bool:
-    """Return whether every fast-path property assigns every input bound."""
+    """Return whether every fast-path input region is a finite, non-empty box.
+
+    This is the AST path's ``validate_input_bounds`` contract. A fast result
+    that misses it (a missing, infinite or contradictory bound) falls back
+    to the AST path, which raises the canonical error.
+    """
     for group in properties:
         for input_bounds, _output_constraints in group:
-            nan_indices = backend.where(backend.isnan(input_bounds))
-            if any(len(axis_indices) > 0 for axis_indices in nan_indices):
+            if not backend.isfinite(input_bounds).all():
+                return False
+            if (input_bounds[:, 0] > input_bounds[:, 1]).any():
                 return False
     return True
 
@@ -242,9 +248,12 @@ class TorchVNNLIB:
 
     def _process_type1(
         self, lines: list[str], n_inputs: int, n_outputs: int, t: float
-    ) -> list[list[tuple[TensorLike, list[TensorLike]]]]:
-        """Process TYPE1 VNNLIB."""
+    ) -> list[list[tuple[TensorLike, list[TensorLike]]]] | None:
+        """Process TYPE1 VNNLIB, or return None to fall back to the AST path."""
         parsed_data = parse_simple_patterns(lines, verbose=self.verbose)
+        if parsed_data["complex_lines"]:
+            _logger.info("  TYPE1 lines outside the simple patterns; using AST processing")
+            return None
         and_properties = process_type1(
             parsed_data["simple_input_bounds"],
             parsed_data["simple_output_constrs"],

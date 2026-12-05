@@ -174,8 +174,17 @@ def optimize(expr: Expr, verbose: bool = False, use_parallel: bool = True) -> Ex
         if verbose:
             _logger.info(f"    - Simplify (sequential): {time.perf_counter() - t:.4f}s")
 
+    # Removing a single-branch ``(or (and ...))`` can leave an operand of the
+    # root's own kind; splice it in (``(and A (and B C)) == (and A B C)``).
+    flat_list: list[Expr] = []
+    for arg in expr_list:
+        if isinstance(arg, And | Or) and isinstance(arg, And) == is_and:
+            flat_list.extend(arg.args)
+        else:
+            flat_list.append(arg)
+
     # ``is_and`` / ``is_or`` are exhaustive thanks to the early guard above.
-    expr = And(expr_list) if is_and else Or(expr_list)
+    expr = And(flat_list) if is_and else Or(flat_list)
 
     t = time.perf_counter()
     expr = _sort_vars_in_expr(expr)

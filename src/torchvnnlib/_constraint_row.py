@@ -19,6 +19,7 @@ __docformat__ = "restructuredtext"
 __all__ = [
     "BoundOp",
     "apply_input_bound",
+    "conjoin_constraint_blocks",
     "normalize_neg_zero",
     "validate_input_bounds",
     "write_compare_row",
@@ -61,6 +62,35 @@ def validate_input_bounds(input_bounds: TensorLike, backend: Backend) -> None:
     if contradictory.any():
         indices = backend.where(contradictory)[0].tolist()
         raise ValueError(f"Contradictory input bounds at indices: {indices}")
+
+
+def conjoin_constraint_blocks(
+    blocks: list[TensorLike], n_outputs: int, backend: Backend
+) -> TensorLike:
+    """Stack constraint blocks into the single AND block they jointly mean.
+
+    The output list of a property is a disjunction of tensors, each a
+    conjunction of rows. Rows that must all hold therefore have to share
+    one tensor; returning them as separate tensors would weaken AND to OR.
+    An empty list yields the trivially true ``(1, n_outputs + 1)`` zero row.
+
+    :param blocks: Row blocks of shape ``(k_i, n_outputs + 1)``.
+    :param n_outputs: Number of output variables.
+    :param backend: Backend used to allocate the result.
+    :return: Tensor of shape ``(sum k_i, n_outputs + 1)``.
+    """
+    if not blocks:
+        return backend.zeros((1, n_outputs + 1), dtype="float64")
+    n_rows = sum(int(block.shape[0]) for block in blocks)
+    out = backend.zeros((n_rows, n_outputs + 1), dtype="float64")
+    row = 0
+    for block in blocks:
+        k = int(block.shape[0])
+        # Blocks come from the same backend as ``out``; the TensorLike union
+        # cannot express that pairing.
+        out[row : row + k] = block  # type: ignore[assignment]
+        row += k
+    return out
 
 
 def normalize_neg_zero(tensor: TensorLike) -> TensorLike:

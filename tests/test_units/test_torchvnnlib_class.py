@@ -920,6 +920,25 @@ class TestTorchVNNLIBExceptionHandling:
 
         assert not converter.conversion_stats
 
+    @pytest.mark.parametrize("detect_fast_type", [True, False])
+    def test_single_branch_ors_equal_their_conjunction(self, detect_fast_type):
+        """A one-branch ``(or (and ...))`` is its body, in either assertion order."""
+        header = ["(declare-const X_0 Real)", "(declare-const Y_0 Real)"]
+        wrapped = [
+            "(assert (or (and (>= Y_0 0.0))))",
+            "(assert (or (and (>= X_0 0.0) (<= X_0 1.0))))",
+        ]
+        plain = ["(assert (>= X_0 0.0))", "(assert (<= X_0 1.0))", "(assert (>= Y_0 0.0))"]
+
+        def parse(assertions):
+            converter = TorchVNNLIB(
+                detect_fast_type=detect_fast_type, output_format="numpy", use_parallel=False
+            )
+            ((input_bounds, (output,)),) = converter.parse(lines=header + assertions)[0]
+            return input_bounds.tolist(), output.tolist()
+
+        assert parse(wrapped) == parse(plain) == ([[0.0, 1.0]], [[0.0, 1.0]])
+
     @pytest.mark.parametrize(
         "assertions",
         [
@@ -929,12 +948,8 @@ class TestTorchVNNLIBExceptionHandling:
                 "(assert (or (and (>= Y_0 0.0))))",
                 "(assert (or (and (<= Y_0 1.0))))",
             ],
-            [
-                "(assert (or (and (>= Y_0 0.0))))",
-                "(assert (or (and (>= X_0 0.0) (<= X_0 1.0))))",
-            ],
         ],
-        ids=["duplicate_output_or", "reversed_type4_or"],
+        ids=["duplicate_output_or"],
     )
     def test_ambiguous_or_layouts_fail_closed_in_canonical_parser(self, assertions):
         """Unsupported OR multiplicity/order cannot be weakened by a fast parser."""
@@ -1005,3 +1020,94 @@ class TestTorchVNNLIBType5Processing:
             output_path = str(Path(tmpdir) / "output")
             converter.convert(temp_vnnlib_type5, output_path)
             assert Path(output_path).exists()
+
+
+def _canonical_properties(properties):
+    """Return properties with OR groups and AND rows in order-free form."""
+    return sorted(
+        sorted(
+            (
+                tuple(map(tuple, input_bounds.tolist())),
+                tuple(sorted(tuple(sorted(map(tuple, tensor.tolist()))) for tensor in outputs)),
+            )
+            for input_bounds, outputs in group
+        )
+        for group in properties
+    )
+
+
+class TestFastPathMatchesAst:
+    """The fast processors must mean exactly what the AST path means."""
+
+    _HEADER = (
+        "(declare-const X_0 Real)",
+        "(declare-const Y_0 Real)",
+        "(declare-const Y_1 Real)",
+    )
+
+    @pytest.mark.parametrize(
+        "assertions",
+        [
+            pytest.param(
+                [
+                    "(assert (>= X_0 0.0))",
+                    "(assert (<= X_0 1.0))",
+                    "(assert (<= Y_0 Y_1))",
+                    "(assert (>= Y_0 5.0))",
+                ],
+                id="type1_compare_and_bound",
+            ),
+            pytest.param(
+                [
+                    "(assert (or (and (>= X_0 0.0) (<= X_0 1.0)) (and (>= X_0 2.0) (<= X_0 3.0))))",
+                    "(assert (<= Y_0 Y_1))",
+                    "(assert (>= Y_0 5.0))",
+                ],
+                id="type3_compare_and_bound",
+            ),
+            pytest.param(
+                [
+                    "(assert (or (and (>= X_0 0.0) (<= X_0 1.0) (>= Y_0 5.0) (<= Y_1 2.0))"
+                    " (and (>= X_0 2.0) (<= X_0 3.0) (>= Y_1 1.0))))",
+                ],
+                id="type5_multi_row_block",
+            ),
+        ],
+    )
+    def test_conjunctions_stay_in_one_or_group(self, assertions):
+        """Rows that must all hold share one tensor on both paths."""
+        lines = [*self._HEADER, *assertions]
+
+        def parse(fast):
+            converter = TorchVNNLIB(
+                detect_fast_type=fast, output_format="numpy", use_parallel=False
+            )
+            return converter.parse(lines=lines), converter
+
+        fast_result, fast_converter = parse(fast=True)
+        ast_result, _ = parse(fast=False)
+
+        assert next(iter(fast_converter.conversion_stats.values()))["used_fast"] is True
+        assert _canonical_properties(fast_result) == _canonical_properties(ast_result)
+
+    @pytest.mark.parametrize("detect_fast_type", [True, False])
+    @pytest.mark.parametrize(
+        ("region", "match"),
+        [
+            pytest.param("(and (>= X_0 1.0) (<= X_0 0.0))", "Contradictory", id="empty_box"),
+            pytest.param("(and (>= X_0 0.0) (<= X_0 1e999))", "Non-finite", id="infinite"),
+        ],
+    )
+    def test_invalid_or_input_region_is_rejected(self, detect_fast_type, region, match):
+        """An OR input region must be a finite, non-empty box on both paths."""
+        lines = [
+            *self._HEADER,
+            f"(assert (or {region} (and (>= X_0 2.0) (<= X_0 3.0))))",
+            "(assert (>= Y_0 5.0))",
+        ]
+        converter = TorchVNNLIB(
+            detect_fast_type=detect_fast_type, output_format="numpy", use_parallel=False
+        )
+
+        with pytest.raises(ValueError, match=match):
+            converter.parse(lines=lines)

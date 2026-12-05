@@ -6,9 +6,9 @@ __all__ = ["process_type1"]
 import logging
 import time
 
-from torchvnnlib._ast import And, Or, optimize, parse, tokenize
 from torchvnnlib._backend import Backend, TensorLike
 from torchvnnlib._constraint_row import (
+    conjoin_constraint_blocks,
     normalize_neg_zero,
     write_compare_row,
     write_value_bound_row,
@@ -16,7 +16,6 @@ from torchvnnlib._constraint_row import (
 )
 from torchvnnlib._fast_type._utils import convert_simple_input_bounds
 from torchvnnlib._logging import _enable_verbose
-from torchvnnlib._to_tensor import convert_and_output_constrs
 
 _logger = logging.getLogger(__name__)
 
@@ -58,61 +57,6 @@ def _process_simple_output_constrs_and_bounds(
     return output_constrs_list
 
 
-def _ensure_non_empty_constraints(
-    all_output_constrs: list[TensorLike], n_outputs: int, backend: Backend
-) -> list[TensorLike]:
-    """Ensure constraint list is non-empty by adding default zeros.
-
-    :param all_output_constrs: List of constraint tensors.
-
-    :param n_outputs: Number of output variables.
-
-    :param backend: Backend instance for tensor operations.
-
-    :return: Non-empty constraint list
-    """
-    if not all_output_constrs:
-        return [backend.zeros((1, n_outputs + 1), dtype="float64")]
-    return all_output_constrs
-
-
-def _extract_complex_output_constraints(
-    expr_complex, n_outputs: int, n_inputs: int, backend: Backend
-) -> list[TensorLike]:
-    """Extract output constraints from complex expression tree."""
-    complex_output_constrs = []
-
-    if isinstance(expr_complex, Or):
-        for or_arg in expr_complex.args:
-            if isinstance(or_arg, And):
-                constr = convert_and_output_constrs(or_arg, n_outputs, n_inputs, backend)
-            else:
-                constr = convert_and_output_constrs(And([or_arg]), n_outputs, n_inputs, backend)
-            complex_output_constrs.append(constr)
-    elif isinstance(expr_complex, And) and len(expr_complex.args) > 0:
-        for arg in expr_complex.args:
-            if isinstance(arg, Or):
-                for or_arg in arg.args:
-                    if isinstance(or_arg, And):
-                        constr = convert_and_output_constrs(or_arg, n_outputs, n_inputs, backend)
-                    else:
-                        constr = convert_and_output_constrs(
-                            And([or_arg]), n_outputs, n_inputs, backend
-                        )
-                    complex_output_constrs.append(constr)
-            else:
-                constr = convert_and_output_constrs(And([arg]), n_outputs, n_inputs, backend)
-                complex_output_constrs.append(constr)
-    elif isinstance(expr_complex, And):
-        constr = convert_and_output_constrs(expr_complex, n_outputs, n_inputs, backend)
-        complex_output_constrs.append(constr)
-    else:
-        constr = convert_and_output_constrs(And([expr_complex]), n_outputs, n_inputs, backend)
-        complex_output_constrs.append(constr)
-
-    return complex_output_constrs
-
-
 def process_type1(
     simple_input_bounds: list[tuple],
     simple_output_constrs: list[tuple],
@@ -129,7 +73,9 @@ def process_type1(
 
     :param simple_output_constrs: Pre-parsed simple output constraints.
 
-    :param complex_lines: Lines that don't match simple patterns.
+    :param complex_lines: Lines that don't match simple patterns. TYPE1 is
+        purely conjunctive, so any such line means the regex pre-parse did
+        not cover the file; callers must use the AST path instead.
 
     :param n_inputs: Number of input variables.
 
@@ -141,8 +87,15 @@ def process_type1(
 
     :param simple_output_bounds: Pre-parsed simple output bounds.
 
-    :return: Standardized format: [[(input_bounds, [output_constrs])]]
+    :return: Standardized format: ``[[(input_bounds, [output_constrs])]]``
+        with all output rows in one conjunctive tensor.
+    :raises ValueError: If ``complex_lines`` is non-empty.
     """
+    if complex_lines:
+        raise ValueError(
+            f"TYPE1 fast path got {len(complex_lines)} line(s) outside the simple "
+            "patterns; parse the file with the AST path instead"
+        )
     t_start = time.perf_counter()
 
     if verbose:
@@ -152,7 +105,6 @@ def process_type1(
         _logger.info(f"    Simple output constraints: {len(simple_output_constrs)}")
         if simple_output_bounds:
             _logger.info(f"    Simple output bounds: {len(simple_output_bounds)}")
-        _logger.info(f"    Complex lines: {len(complex_lines)}")
 
     t = time.perf_counter()
     input_bounds = convert_simple_input_bounds(simple_input_bounds, n_inputs, backend)
@@ -167,32 +119,7 @@ def process_type1(
     if verbose:
         _logger.info(f"    Output constraints conversion: {time.perf_counter() - t:.4f}s")
 
-    if complex_lines:
-        if verbose:
-            _logger.info(f"    Processing {len(complex_lines)} complex expressions...")
-
-        t = time.perf_counter()
-        tokens_list = tokenize(complex_lines, verbose=False, use_parallel=False)
-        expr_complex = parse(tokens_list, verbose=False, use_parallel=False)
-        expr_complex = optimize(expr_complex, verbose=False, use_parallel=False)
-        if verbose:
-            _logger.info(f"    Complex expression processing: {time.perf_counter() - t:.4f}s")
-
-        t = time.perf_counter()
-        complex_output_constrs = _extract_complex_output_constraints(
-            expr_complex, n_outputs, n_inputs, backend
-        )
-
-        if verbose:
-            _logger.info(f"    Complex output extraction: {time.perf_counter() - t:.4f}s")
-        if verbose:
-            _logger.info(f"    Extracted {len(complex_output_constrs)} complex output constraints")
-
-        all_output_constrs = output_constrs_list + complex_output_constrs
-    else:
-        all_output_constrs = output_constrs_list
-
-    all_output_constrs = _ensure_non_empty_constraints(all_output_constrs, n_outputs, backend)
+    all_output_constrs = [conjoin_constraint_blocks(output_constrs_list, n_outputs, backend)]
     and_properties = [[(input_bounds, all_output_constrs)]]
 
     if verbose:

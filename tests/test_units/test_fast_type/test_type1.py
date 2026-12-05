@@ -6,6 +6,9 @@ Tests the process_type1() function with comprehensive coverage for all code path
 TYPE1 is the most common VNN-LIB pattern (~70% of benchmarks).
 """
 
+import pytest
+
+from torchvnnlib import TorchVNNLIB
 from torchvnnlib._fast_type import process_type1
 
 
@@ -119,17 +122,10 @@ class TestType1BasicProcessing:
         )
 
         _input_bounds, _output_constrs = result[0][0]
-        assert isinstance(_output_constrs, list), "Should have output constraints list"
-        # Should have 2 tensors: one for comparisons, one for bounds
-        assert len(_output_constrs) == 2, "Should have comparison tensor + bound tensor"
-
-        # Verify first tensor has 2 constraints (the comparisons)
-        comparisons_tensor = _output_constrs[0]
-        assert comparisons_tensor.shape[0] == 2, "Should have 2 comparison constraints"
-
-        # Verify second tensor has 4 constraints (>= bound + <= bound + 2 for = bound)
-        bounds_tensor = _output_constrs[1]
-        assert bounds_tensor.shape[0] == 4, "Should have 4 bound constraints (>= + <= + 2 for =)"
+        # One conjunctive tensor: 2 comparisons, then >=, <= and 2 rows for =.
+        # Separate tensors would be read as OR groups and weaken the property.
+        assert len(_output_constrs) == 1
+        assert _output_constrs[0].shape[0] == 6
 
 
 class TestType1OutputConstraintProcessing:
@@ -239,83 +235,13 @@ class TestType1OutputConstraintProcessing:
         )
 
         _input_bounds, _output_constrs = result[0][0]
-        # Should have 2 tensors: one for comparisons, one for bounds
-        assert len(_output_constrs) == 2, "Should have comparison tensor + bounds tensor"
-        assert _output_constrs[0].shape[0] == 1, "Should have 1 comparison constraint"
-        assert _output_constrs[1].shape[0] == 2, "Should have 2 bound constraints"
-
-
-class TestType1ComplexExpressionsAST:
-    """Test TYPE1 with complex output expressions (AST parsing)."""
-
-    def test_complex_or_and_output_constraints(self, backend):
-        """Test processing complex OR/AND expressions in output constraints.
-
-        Complex expressions require AST parsing.
-        """
-        simple_input_bounds = [
-            (">=", "X_", 0, 0.0),
-            ("<=", "X_", 0, 1.0),
+        # Comparison and bound rows must all hold, so they share one tensor.
+        assert len(_output_constrs) == 1
+        assert _output_constrs[0].tolist() == [
+            [0.0, 1.0, -1.0],
+            [0.5, -1.0, 0.0],
+            [0.2, 0.0, 1.0],
         ]
-        # Complex output with OR/AND
-        complex_lines = [
-            "(assert (or (and (>= Y_0 0.5) (<= Y_1 0.3)) (and (>= Y_1 Y_0) (<= Y_0 0.2))))",
-        ]
-
-        result = process_type1(
-            simple_input_bounds,
-            [],
-            complex_lines,
-            n_inputs=1,
-            n_outputs=2,
-            backend=backend,
-            simple_output_bounds=None,
-        )
-
-        _input_bounds, _output_constrs = result[0][0]
-        assert isinstance(_output_constrs, list), "Should process complex constraints"
-        assert len(_output_constrs) > 0, "Should extract constraints from complex OR/AND"
-
-    def test_nested_and_output_constraints(self, backend):
-        """Test nested AND expressions in output."""
-        simple_input_bounds = [(">=", "X_", 0, 0.0), ("<=", "X_", 0, 1.0)]
-        complex_lines = [
-            "(assert (and (>= Y_0 0.5) (>= Y_1 Y_0) (<= Y_0 1.0)))",
-        ]
-
-        result = process_type1(
-            simple_input_bounds, [], complex_lines, n_inputs=1, n_outputs=2, backend=backend
-        )
-
-        _input_bounds, _output_constrs = result[0][0]
-        assert len(_output_constrs) > 0, "Should extract constraints from nested AND"
-
-    def test_mixed_simple_and_complex_constraints(self, backend):
-        """Test TYPE1 with both simple and complex output constraints.
-
-        Simple constraints are grouped separately from complex expressions.
-        """
-        simple_input_bounds = [
-            (">=", "X_", 0, 0.0),
-            ("<=", "X_", 0, 1.0),
-        ]
-        simple_output_constrs = [(">=", "Y_", 0, "Y_", 1)]
-        complex_lines = [
-            "(assert (or (>= Y_0 0.5) (<= Y_1 0.3)))",
-        ]
-
-        result = process_type1(
-            simple_input_bounds,
-            simple_output_constrs,
-            complex_lines,
-            n_inputs=1,
-            n_outputs=2,
-            backend=backend,
-        )
-
-        _input_bounds, _output_constrs = result[0][0]
-        # Should have at least 2 tensors: simple comparison + complex constraints
-        assert len(_output_constrs) >= 2, "Should combine simple and complex constraints"
 
 
 class TestType1EdgeCases:
@@ -411,11 +337,9 @@ class TestType1EdgeCases:
         )
 
         _input_bounds, _output_constrs = result[0][0]
-        # Should have 2 tensors: comparisons + bounds
-        assert len(_output_constrs) == 2, "Should have comparison + bounds tensors"
-        # Comparisons: 2 constraints, Bounds: 1 >= + 1 <= + 2 for = = 4 constraints
-        assert _output_constrs[0].shape[0] == 2, "Should have 2 comparison constraints"
-        assert _output_constrs[1].shape[0] == 4, "Should have 4 bound constraints"
+        # 2 comparisons + 1 >= + 1 <= + 2 rows for =, all in one AND tensor.
+        assert len(_output_constrs) == 1
+        assert _output_constrs[0].shape[0] == 6
 
 
 class TestType1IntegrationWithBenchmarks:
@@ -475,23 +399,6 @@ class TestType1IntegrationWithBenchmarks:
         assert len(_output_constrs) == 1, "Should have bounds tensor"
         assert _output_constrs[0].shape[0] == 2, "Should have 2 bound constraints"
 
-    def test_type1_with_complex_ast_parsing(self, type1_parsed_data_complex, backend):
-        """Test TYPE1 that requires AST parsing for complex expressions."""
-        parsed = type1_parsed_data_complex
-        result = process_type1(
-            parsed["simple_input_bounds"],
-            parsed["simple_output_constrs"],
-            parsed["complex_lines"],
-            n_inputs=2,
-            n_outputs=2,
-            backend=backend,
-            simple_output_bounds=parsed.get("simple_output_bounds"),
-        )
-
-        _input_bounds, _output_constrs = result[0][0]
-        assert tuple(_input_bounds.shape) == (2, 2), "Should process input bounds"
-        assert len(_output_constrs) > 0, "Should extract constraints from complex expressions"
-
 
 class TestType1ConstraintTensorShapes:
     """Test that constraint tensors have correct shapes."""
@@ -543,97 +450,8 @@ class TestType1ConstraintTensorShapes:
         assert shape == (3, 2), f"Input bounds should be (3, 2), got {shape}"
 
 
-class TestType1ComplexExpressions:
-    """Test TYPE1 processing with complex output expressions."""
-
-    def test_type1_with_or_complex_output(self, backend):
-        """Test TYPE1 with Or complex output expressions."""
-        simple_input_bounds = [
-            (">=", "X_", 0, 0.0),
-            ("<=", "X_", 0, 1.0),
-        ]
-        simple_output_bounds: list[tuple] = []
-        complex_lines = [
-            "(assert (or (>= Y_0 0.5) (<= Y_0 0.3)))",
-        ]
-        result = process_type1(
-            simple_input_bounds,
-            simple_output_bounds,
-            complex_lines,
-            n_inputs=1,
-            n_outputs=1,
-            backend=backend,
-        )
-        assert result
-        _input_bounds, _output_constrs = result[0][0]
-        assert len(_output_constrs) > 0
-
-    def test_type1_with_nested_and_or(self, backend):
-        """Test TYPE1 with nested And/Or expressions."""
-        simple_input_bounds = [
-            (">=", "X_", 0, 0.0),
-            ("<=", "X_", 0, 1.0),
-        ]
-        complex_lines = [
-            "(assert (and (or (>= Y_0 0.5) (<= Y_0 0.3)) (>= Y_0 0.0)))",
-        ]
-        result = process_type1(
-            simple_input_bounds,
-            [],
-            complex_lines,
-            n_inputs=1,
-            n_outputs=1,
-            backend=backend,
-        )
-        assert result
-
-    def test_type1_with_simple_and_complex(self, backend):
-        """Test TYPE1 with both simple and complex constraints."""
-        simple_input_bounds = [
-            (">=", "X_", 0, 0.0),
-            ("<=", "X_", 0, 1.0),
-        ]
-        # Use output constraint format (5 elements)
-        simple_output_constrs = [
-            (">=", "Y_", 0, "X_", 0),
-        ]
-        complex_lines = [
-            "(assert (and (<= Y_0 1.0)))",
-        ]
-        result = process_type1(
-            simple_input_bounds,
-            simple_output_constrs,
-            complex_lines,
-            n_inputs=1,
-            n_outputs=1,
-            backend=backend,
-        )
-        assert result
-
-
 class TestType1VerboseMode:
     """Test TYPE1 processing with verbose output."""
-
-    def test_type1_verbose_with_complex(self, backend, capsys):
-        """Test verbose output with complex expressions."""
-        simple_input_bounds = [
-            (">=", "X_", 0, 0.0),
-            ("<=", "X_", 0, 1.0),
-        ]
-        # Complex line with And wrapper to ensure proper parsing
-        complex_lines = [
-            "(assert (and (>= Y_0 0.5)))",
-        ]
-        result = process_type1(
-            simple_input_bounds,
-            [],
-            complex_lines,
-            n_inputs=1,
-            n_outputs=1,
-            backend=backend,
-            verbose=True,
-        )
-        assert result
 
     def test_type1_verbose_mode(self, backend, capsys):
         """Test verbose output in TYPE1 processing."""
@@ -702,3 +520,35 @@ class TestType1EmptyAndEdgeCases:
         _input_bounds, _output_constrs = result[0][0]
         # Should have constraints
         assert len(_output_constrs) > 0
+
+
+class TestType1RejectsComplexLines:
+    """TYPE1 is purely conjunctive; anything else belongs to the AST path."""
+
+    def test_process_type1_rejects_complex_lines(self, backend):
+        """A line outside the simple patterns is refused, not reinterpreted."""
+        with pytest.raises(ValueError, match="outside the simple patterns"):
+            process_type1(
+                [(">=", "X_", 0, 0.0), ("<=", "X_", 0, 1.0)],
+                [],
+                ["(assert (or (>= Y_0 0.5) (<= Y_0 0.3)))"],
+                n_inputs=1,
+                n_outputs=1,
+                backend=backend,
+            )
+
+    def test_facade_falls_back_to_ast_on_complex_lines(self, monkeypatch):
+        """If the regex pre-parse leaves lines over, TYPE1 defers to the AST path."""
+        import torchvnnlib._torchvnnlib as facade
+
+        real = facade.parse_simple_patterns
+
+        def leave_one_line(lines, verbose=False):
+            parsed = real(lines, verbose=verbose)
+            parsed["complex_lines"] = ["(assert (>= Y_0 5.0))"]
+            return parsed
+
+        monkeypatch.setattr(facade, "parse_simple_patterns", leave_one_line)
+        converter = TorchVNNLIB(output_format="numpy", use_parallel=False)
+
+        assert converter._process_type1(["(assert (>= Y_0 5.0))"], 1, 1, 0.0) is None  # noqa: SLF001

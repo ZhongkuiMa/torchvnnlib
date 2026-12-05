@@ -25,6 +25,7 @@ from collections.abc import Iterator
 from torchvnnlib._backend import Backend, TensorLike
 from torchvnnlib._constraint_row import (
     apply_input_bound,
+    conjoin_constraint_blocks,
     normalize_neg_zero,
     validate_input_bounds,
     write_compare_row,
@@ -167,7 +168,9 @@ def parse_and_block(
 
     :param backend: Backend instance for tensor operations.
 
-    :return: Tuple of (input_bounds, output_constraints_list)
+    :return: Tuple of (input_bounds, output_constraints_list). The list holds
+        one tensor: every output row of the block must hold, so they share
+        one conjunctive tensor (separate tensors would mean OR).
     """
     input_bounds = parse_input_bounds_block(block, n_inputs, backend)
 
@@ -190,10 +193,7 @@ def parse_and_block(
             normalize_neg_zero(row)
             output_constraints.append(row)
 
-    if not output_constraints:
-        output_constraints = [backend.zeros((1, n_outputs + 1), dtype="float64")]
-
-    return (input_bounds, output_constraints)
+    return (input_bounds, [conjoin_constraint_blocks(output_constraints, n_outputs, backend)])
 
 
 def parse_input_bounds_block(block: str, n_inputs: int, backend: Backend) -> TensorLike:
@@ -205,7 +205,8 @@ def parse_input_bounds_block(block: str, n_inputs: int, backend: Backend) -> Ten
 
     :param backend: Backend instance for tensor operations.
 
-    :return: Tensor of shape (n_inputs, 2) with lower and upper bounds
+    :return: Tensor of shape (n_inputs, 2) with lower and upper bounds;
+        unbounded slots are NaN. Callers validate the regions they keep.
     """
     input_bounds = backend.full((n_inputs, 2), float("nan"), dtype="float64")
 

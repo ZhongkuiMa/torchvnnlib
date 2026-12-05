@@ -198,24 +198,3 @@ def type1_parsed_data_simple():
         ],
         "complex_lines": [],
     }
-
-
-@pytest.fixture
-def type1_parsed_data_complex():
-    """Pre-parsed TYPE1 data with complex expressions.
-
-    Output from parse_simple_patterns for TYPE1 with complex output constraints.
-    """
-    return {
-        "simple_input_bounds": [
-            (">=", "X_", 0, -1.0),
-            ("<=", "X_", 0, 2.0),
-            (">=", "X_", 1, 0.0),
-            ("<=", "X_", 1, 1.5),
-        ],
-        "simple_output_constrs": [],
-        "simple_output_bounds": [],
-        "complex_lines": [
-            "(assert (or (and (>= Y_0 0.5) (<= Y_1 0.3)) (and (>= Y_1 Y_0) (<= Y_0 0.2))))",
-        ],
-    }

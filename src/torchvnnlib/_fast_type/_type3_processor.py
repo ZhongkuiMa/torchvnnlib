@@ -8,6 +8,7 @@ import time
 
 from torchvnnlib._backend import Backend, TensorLike
 from torchvnnlib._constraint_row import (
+    conjoin_constraint_blocks,
     normalize_neg_zero,
     write_compare_row,
     write_value_bound_row,
@@ -112,9 +113,7 @@ def process_type3(
     )
     output_bounds = _process_output_bounds_type3(simple_output_bounds, n_outputs, backend)
     output_constrs_list.extend(output_bounds)
-
-    if not output_constrs_list:
-        output_constrs_list = [backend.zeros((1, n_outputs + 1), dtype="float64")]
+    output_constrs_list = [conjoin_constraint_blocks(output_constrs_list, n_outputs, backend)]
 
     if verbose:
         _logger.info(f"    Output constraints conversion: {time.perf_counter() - t:.4f}s")
