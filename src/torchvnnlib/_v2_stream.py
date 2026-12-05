@@ -33,13 +33,22 @@ from torchvnnlib._query import (
 STREAMING_ABI = 1
 
 _MAX_LINE_CHARS = 1024 * 1024
-_TOKEN_RE = re.compile(r"\s+|;[^\r\n]*|<=|>=|!=|==|[()\[\],<>]|[^\s()\[\],;<>!=]+")
+# ``<2.0>`` is one version token in the official grammar; a spaced
+# ``< 2.0 >`` lexes as three tokens and so falls back to the official parser.
+_TOKEN_RE = re.compile(r"\s+|;[^\r\n]*|<[0-9]+\.[0-9]+>|<=|>=|!=|==|[()\[\],<>]|[^\s()\[\],;<>!=]+")
 # The official 1.0.2 grammar gives Float32 and Real comparisons a decimal
 # literal with digits on both sides of the point. Keeping this recognizer
 # narrower than Python's float syntax prevents the fast path from accepting a
 # query that the language authority rejects.
-_NUMBER_RE = re.compile(r"-?\d+\.\d+\Z")
-_SYMBOL_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
+_NUMBER_RE = re.compile(r"-?[0-9]+\.[0-9]+\Z")
+# Narrower than the official identifier grammar on purpose: anything else
+# (and every grammar keyword) is left to the official parser to accept or
+# reject, so the fast path never accepts a query the authority rejects.
+_SYMBOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
+_KEYWORDS = frozenset(
+    {"and", "or", "not", "assert", "true", "false", "let", "ite", "real", "bool"}
+    | {f"{kind}{bits}" for kind in ("float", "int", "uint") for bits in (8, 16, 32, 64)}
+)
 _COMPARATORS = {
     "<": VNNLibComparator.LT,
     "<=": VNNLibComparator.LE,
@@ -112,20 +121,22 @@ class _TokenStream:
 
 def _symbol(tokens: _TokenStream) -> str:
     value = tokens.take()
-    if _SYMBOL_RE.fullmatch(value) is None:
+    if _SYMBOL_RE.fullmatch(value) is None or value.lower() in _KEYWORDS:
         raise _NotCanonicalError("unsupported symbol")
     return value
 
 
+def _is_ascii_decimal(token: str) -> bool:
+    """Whether ``token`` is a plain ASCII decimal (``str.isdecimal`` admits any script)."""
+    return token.isascii() and token.isdecimal()
+
+
 def _shape(tokens: _TokenStream) -> tuple[int, ...]:
     tokens.expect("[")
-    if tokens.peek() == "]":
-        tokens.take()
-        return ()
     dimensions: list[int] = []
     while True:
         token = tokens.take()
-        if not token.isdecimal() or int(token) <= 0:
+        if not _is_ascii_decimal(token) or int(token) <= 0:
             raise _NotCanonicalError("invalid tensor dimension")
         dimensions.append(int(token))
         delimiter = tokens.take()
@@ -212,7 +223,7 @@ def _operand(
     if tokens.peek() != "]":
         while True:
             index = tokens.take()
-            if not index.isdecimal():
+            if not _is_ascii_decimal(index):
                 raise _NotCanonicalError("invalid tensor index")
             indices.append(int(index))
             delimiter = tokens.take()
@@ -269,9 +280,7 @@ def _query(tokens: _TokenStream) -> VNNLibQuery:
     """Parse the supported canonical streaming subset into one owned query."""
     tokens.expect("(")
     tokens.expect("vnnlib-version")
-    tokens.expect("<")
-    tokens.expect("2.0")
-    tokens.expect(">")
+    tokens.expect("<2.0>")
     tokens.expect(")")
     network = _network(tokens)
     input_tensor = network.inputs[0]

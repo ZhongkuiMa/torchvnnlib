@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 import torchvnnlib._v2 as v2_module
-from torchvnnlib import TorchVNNLIB, VNNLibComparator, VNNLibParseBackend
+from torchvnnlib import TorchVNNLIB, VNNLibComparator, VNNLibParseBackend, VNNLibVersion
 from torchvnnlib._v2_stream import try_parse_canonical_query
 
 CANONICAL_QUERY = """; canonical NN4Sys-style query
@@ -147,3 +147,57 @@ def test_streaming_recognizer_rejects_noncanonical_structure(tmp_path, replaceme
     source.write_text(CANONICAL_QUERY.replace(old, new, 1), encoding="utf-8")
 
     assert try_parse_canonical_query(source) is None
+
+
+_ARABIC_INDIC = {digit: chr(0x0660 + digit) for digit in range(10)}
+
+
+@pytest.mark.parametrize(
+    "replacements",
+    [
+        pytest.param([("X[0])", f"X[{_ARABIC_INDIC[1]}])")], id="arabic_indic_index"),
+        pytest.param([("[2]", f"[{_ARABIC_INDIC[2]}]")], id="arabic_indic_shape"),
+        pytest.param([("<= 0.0 X", f"<= {_ARABIC_INDIC[0]}.0 X")], id="arabic_indic_number"),
+        pytest.param([("<2.0>", "< 2.0 >")], id="spaced_version"),
+        pytest.param([("network f", "network and")], id="keyword_network"),
+        pytest.param([("X", "_X")], id="underscore_symbol"),
+        pytest.param([("Y", "Y.1-a")], id="dotted_symbol"),
+        pytest.param([("X", "or")], id="keyword_symbol"),
+        pytest.param([("[2]", "[]"), ("X[0]", "X[]"), ("X[1]", "X[]")], id="scalar_shape"),
+    ],
+)
+def test_streaming_recognizer_defers_outside_official_identifier_grammar(tmp_path, replacements):
+    """Inputs the official grammar may reject are never accepted by the fast path."""
+    text = CANONICAL_QUERY
+    for old, new in replacements:
+        text = text.replace(old, new)
+    source = tmp_path / "query.vnnlib"
+    source.write_text(text, encoding="utf-8")
+
+    assert try_parse_canonical_query(source) is None
+
+
+@pytest.mark.parametrize(
+    "header",
+    ["(vnnlib-version < 2.0 >)", "(vnnlib-version <2.0 >)", "(vnnlib-version < 2.0>)"],
+)
+def test_version_declaration_rejects_spaced_brackets(header):
+    """The version is the single token <major.minor>, as in the official grammar."""
+    with pytest.raises(ValueError, match="Malformed"):
+        TorchVNNLIB.detect_version(lines=[header, "(declare-network f)"])
+
+
+@pytest.mark.parametrize("suffix", ["", ".gz"])
+def test_version_detection_skips_long_leading_comments(tmp_path, suffix):
+    """A comment block longer than the prefix bound cannot hide the declaration."""
+    text = ("; " + "x" * 78 + "\n") * 1000 + CANONICAL_QUERY
+    source = tmp_path / f"long_comment.vnnlib{suffix}"
+    if suffix:
+        with gzip.open(source, "wt", encoding="utf-8") as stream:
+            stream.write(text)
+    else:
+        source.write_text(text, encoding="utf-8")
+
+    assert TorchVNNLIB.detect_version(source) == VNNLibVersion(2, 0)
+    query = TorchVNNLIB.parse_query(source)
+    assert query.parse_backend is VNNLibParseBackend.CANONICAL_STREAM

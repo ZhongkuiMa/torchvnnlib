@@ -34,7 +34,7 @@ from torchvnnlib._query import (
 from torchvnnlib._v2_stream import try_parse_canonical_query
 
 _VERSION_RE = re.compile(
-    r"\(\s*vnnlib-version\s+<\s*(?P<major>\d+)\.(?P<minor>\d+)\s*>\s*\)",
+    r"\(\s*vnnlib-version\s+<(?P<major>[0-9]+)\.(?P<minor>[0-9]+)>\s*\)",
     re.IGNORECASE,
 )
 _VERSION_TOKEN_RE = re.compile(r"\(\s*vnnlib-version\b", re.IGNORECASE)
@@ -59,13 +59,23 @@ def _source_text(path: str | Path, lines: list[str] | tuple[str, ...] | None) ->
 
 
 def _source_prefix(path: str | Path) -> str:
-    """Read a bounded prefix for the mandatory first-statement version check."""
+    """Read a bounded prefix for the mandatory first-statement version check.
+
+    Comments are dropped while reading and do not count toward the bound, so a
+    long leading comment block cannot hide the version declaration.
+    """
     source = Path(path)
-    if source.suffix == ".gz":
-        with gzip.open(source, mode="rt", encoding="utf-8") as stream:
-            return stream.read(_VERSION_PREFIX_LIMIT)
-    with source.open(encoding="utf-8") as stream:
-        return stream.read(_VERSION_PREFIX_LIMIT)
+    opener = gzip.open if source.suffix == ".gz" else open
+    kept: list[str] = []
+    size = 0
+    with opener(source, mode="rt", encoding="utf-8") as stream:
+        for line in stream:
+            code = line.split(";", maxsplit=1)[0]
+            kept.append(code.rstrip("\r\n") + "\n")
+            size += len(code)
+            if size >= _VERSION_PREFIX_LIMIT:
+                break
+    return "".join(kept)
 
 
 def detect_version(
