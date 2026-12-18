@@ -15,6 +15,46 @@ import torch
 from torchvnnlib import TorchVNNLIB
 
 
+def test_shared_bounds_intersect_each_input_alternative() -> None:
+    """Keep both the shared bounds and every branch-local restriction."""
+    lines = """(declare-const X_0 Real)
+(declare-const Y_0 Real)
+(assert (>= X_0 -2))
+(assert (<= X_0 2))
+(assert (or (and (>= X_0 0) (<= X_0 1)) (and (>= X_0 1.5) (<= X_0 3))))
+(assert (<= Y_0 0.9))"""
+    (properties,) = TorchVNNLIB().parse(lines=lines.splitlines())
+    assert [box.tolist() for box, _ in properties] == [[[0.0, 1.0]], [[1.5, 2.0]]]
+    assert [rows[0].tolist() for _, rows in properties] == [[[0.9, -1.0]], [[0.9, -1.0]]]
+
+
+def test_nested_input_alternatives_keep_their_output_constraints() -> None:
+    """Expand every inner box in order, without borrowing a sibling output."""
+    lines = """(declare-const X_0 Real)
+(declare-const Y_0 Real)
+(assert (or
+  (and (or (and (>= X_0 0) (<= X_0 1)) (and (>= X_0 2) (<= X_0 3))) (<= Y_0 2))
+  (and (>= X_0 4) (<= X_0 5) (>= Y_0 4))))"""
+    (properties,) = TorchVNNLIB().parse(lines=lines.splitlines())
+    assert [(box.tolist(), rows[0].tolist()) for box, rows in properties] == [
+        ([[0, 1]], [[2, -1]]),
+        ([[2, 3]], [[2, -1]]),
+        ([[4, 5]], [[-4, 1]]),
+    ]
+
+
+def test_empty_input_alternative_cannot_be_ignored() -> None:
+    """Do not drop an empty disjunction from a complete global input box."""
+    lines = """(declare-const X_0 Real)
+(declare-const Y_0 Real)
+(assert (>= X_0 -1))
+(assert (<= X_0 1))
+(assert (or))
+(assert (<= Y_0 0))"""
+    with pytest.raises(ValueError, match="Empty Or"):
+        TorchVNNLIB().parse(lines=lines.splitlines())
+
+
 @pytest.fixture
 def temp_vnnlib_simple():
     """Create a simple TYPE1 VNN-LIB file."""

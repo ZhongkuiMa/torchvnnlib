@@ -6,7 +6,7 @@ in torchvnnlib._ast._flatten, focusing on:
 - _check_or_expr() validation of Or expressions
 - _check_and_expr() validation of And expressions
 - _validate_or_counts() Or counts validation
-- _build_input_expr_list() building input expression lists
+- _conjoin_alternatives() building input expression lists
 - _build_output_expr_list() building output expression lists
 - Error cases: nested Or, nested And, missing inputs, missing outputs
 - All flattening paths (direct input only, Or input only, both, etc.)
@@ -19,12 +19,12 @@ import pytest
 
 from torchvnnlib._ast._expr import Add, And, Cst, Eq, Expr, Geq, Leq, Mul, Or, Var
 from torchvnnlib._ast._flatten import (
-    _build_input_expr_list,
     _build_output_expr_list,
     _check_and_expr,
     _check_bound_or_constr_expr,
     _check_input_bound_expr,
     _check_or_expr,
+    _conjoin_alternatives,
     _flatten_and_expr,
     _validate_or_counts,
     flatten,
@@ -208,13 +208,13 @@ class TestValidateOrCounts:
             _validate_or_counts(or_expr, 0, 1, parent)
 
 
-class TestBuildInputExprList:
-    """Test _build_input_expr_list function."""
+class TestConjoinAlternatives:
+    """Test _conjoin_alternatives function."""
 
     def test_direct_input_only(self):
         """Test with only direct input expressions."""
         direct_inputs: list[Expr] = [Leq(Var("X_0"), Cst(1.0)), Geq(Var("X_0"), Cst(0.0))]
-        result = _build_input_expr_list(direct_inputs, [])
+        result = _conjoin_alternatives(direct_inputs, [])
         assert len(result) == 1
         assert isinstance(result[0], And)
 
@@ -224,20 +224,20 @@ class TestBuildInputExprList:
             Leq(Var("X_0"), Cst(0.5)),
             Geq(Var("X_0"), Cst(0.75)),
         ]
-        result = _build_input_expr_list([], or_inputs)
+        result = _conjoin_alternatives([], or_inputs)
         assert len(result) == 2
 
     def test_or_input_with_and_wrap(self):
         """Test OR input already wrapped in AND."""
         and_expr = And([Leq(Var("X_0"), Cst(0.5)), Geq(Var("X_0"), Cst(0.0))])
-        result = _build_input_expr_list([], [and_expr])
+        result = _conjoin_alternatives([], [and_expr])
         assert len(result) == 1
         assert isinstance(result[0], And)
 
     def test_or_input_single_expr(self):
         """Test OR input with single expression (not AND)."""
         or_inputs: list[Expr] = [Leq(Var("X_0"), Cst(0.5))]
-        result = _build_input_expr_list([], or_inputs)
+        result = _conjoin_alternatives([], or_inputs)
         assert len(result) == 1
 
 

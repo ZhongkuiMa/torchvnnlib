@@ -25,6 +25,8 @@ def _check_bound_or_constr_expr(expr: Expr):
 
 def _check_or_expr(or_expr: Or, parent_expr: Expr) -> None:
     """Check Or expression for valid structure."""
+    if not or_expr.args:
+        raise ValueError(f"Empty Or expression: {parent_expr}")
     for sub_sub_expr in or_expr.args:
         if isinstance(sub_sub_expr, Or):
             raise ValueError(f"Nested Or expression: {parent_expr}")
@@ -81,17 +83,14 @@ def _check_and_expr(expr: Expr):
         raise ValueError(f"Missing output constraints expression: {expr}")
 
 
-def _build_input_expr_list(direct_input_exprs: list[Expr], or_input_exprs: list[Expr]) -> list[And]:
-    """Build list of AND expressions for input bounds."""
-    if direct_input_exprs:
-        return [And(direct_input_exprs)]
-
-    input_expr_list = []
-    for sub_expr in or_input_exprs:
-        if not isinstance(sub_expr, And):
-            sub_expr = And([sub_expr])
-        input_expr_list.append(sub_expr)
-    return input_expr_list
+def _conjoin_alternatives(direct: list[Expr], alternatives: list[Expr]) -> list[And]:
+    """Distribute shared constraints over every input or output branch."""
+    if not alternatives:
+        return [And(direct)]
+    return [
+        And(direct + (branch.args if isinstance(branch, And) else [branch]))
+        for branch in alternatives
+    ]
 
 
 def _build_output_expr_list(
@@ -106,24 +105,8 @@ def _build_output_expr_list(
             output_expr = direct_output_exprs[0]
         return [Or([output_expr])]
 
-    if len(direct_output_exprs) == 0:
-        # Only Or output expressions
-        new_or_output_exprs: list[And] = []
-        for expr_item in or_output_exprs.args:
-            and_expr = expr_item if isinstance(expr_item, And) else And([expr_item])
-            new_or_output_exprs.append(and_expr)
-        return [Or(cast(list[Expr], new_or_output_exprs))]
-
-    # Both direct AND Or output expressions exist
-    new_or_output_exprs = []
-    for expr_item in or_output_exprs.args:
-        combined_args = list(direct_output_exprs)
-        if isinstance(expr_item, And):
-            combined_args.extend(expr_item.args)
-        else:
-            combined_args.append(expr_item)
-        new_or_output_exprs.append(And(combined_args))
-    return [Or(cast(list[Expr], new_or_output_exprs))]
+    alternatives = _conjoin_alternatives(direct_output_exprs, or_output_exprs.args)
+    return [Or(cast(list[Expr], alternatives))]
 
 
 def _flatten_and_expr(expr: And) -> Or:
@@ -152,7 +135,7 @@ def _flatten_and_expr(expr: And) -> Or:
                 or_output_exprs = sub_expr
 
     # Build expression lists
-    input_expr_list = _build_input_expr_list(direct_input_exprs, or_input_exprs)
+    input_expr_list = _conjoin_alternatives(direct_input_exprs, or_input_exprs)
     output_expr_list = _build_output_expr_list(direct_output_exprs, or_output_exprs)
 
     # Combine all expressions
@@ -188,9 +171,7 @@ def flatten(expr: Expr) -> And:
     # If not And, must be Or based on the constraint checking
     if not isinstance(expr, Or):
         raise ValueError(f"Expression must be And or Or, got {type(expr)}")
-    or_expr_list = []
+    alternatives: list[Expr] = []
     for and_expr in expr.args:
-        or_expr = _flatten_and_expr(cast(And, and_expr))
-        or_expr_list.append(or_expr.args[0])
-    or_expr = Or(cast(list[Expr], or_expr_list))
-    return And([or_expr])
+        alternatives.extend(_flatten_and_expr(cast(And, and_expr)).args)
+    return And([Or(alternatives)])
