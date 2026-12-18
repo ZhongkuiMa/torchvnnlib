@@ -26,7 +26,7 @@ __all__ = [
     "VNNLibVersion",
 ]
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from math import prod
@@ -349,7 +349,7 @@ def _unravel_index(flat_index: int, shape: tuple[int, ...]) -> tuple[int, ...]:
 
 def _pack_input_domain(
     inputs: tuple[VNNLibTensor, ...],
-    bounds: list[tuple[str, tuple[int, ...], VNNLibComparator, str]],
+    bounds: Iterable[tuple[str, tuple[int, ...], VNNLibComparator, str]],
 ) -> VNNLibInputDomain:
     """Pack normalized input bounds into the owned binary representation."""
     tensors = {tensor.name: (index, tensor) for index, tensor in enumerate(inputs)}

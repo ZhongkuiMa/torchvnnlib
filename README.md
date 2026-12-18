@@ -55,12 +55,13 @@ exposed. A version declaration must be the first non-comment statement;
 malformed or late declarations are rejected. Query execution and network
 binding belong to the consuming verifier.
 
-File-backed canonical queries with one network, one input/output tensor, and
-one OR-of-AND assertion of scalar tensor-to-number comparisons use a bounded
-streaming parser. That path packs branch-local input bounds without first
-building the generic upstream AST. Any syntax outside the exact grammar falls
-back to the official parser; in-memory `lines=` input always uses the official
-parser and is suitable for differential checks.
+The streaming parser handles two file layouts for one network with one or
+more inputs and one output tensor. An OR of conjunctions keeps input bounds
+local to each branch. Separate assertions of paired closed input bounds
+followed by a scalar output comparison use a shared input domain. Both
+layouts preserve the original decimal literals and tensor indices. Other
+syntax falls back to the official parser. In-memory `lines=` input always
+uses the official parser for differential checks.
 
 For NumPy output, use `output_format="numpy"` and `numpy.load(..., allow_pickle=True)`.
 

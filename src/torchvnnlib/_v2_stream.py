@@ -1,4 +1,4 @@
-"""Bounded streaming parser for one canonical VNN-LIB 2.0 grammar."""
+"""Bounded streaming parser for canonical VNN-LIB 2.0 queries."""
 
 from __future__ import annotations
 
@@ -11,9 +11,10 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, TypeAlias
 
 from torchvnnlib._query import (
+    VNNLibBranch,
     VNNLibCapabilities,
     VNNLibComparator,
     VNNLibConstant,
@@ -30,7 +31,7 @@ from torchvnnlib._query import (
     _pack_input_domain,
 )
 
-STREAMING_ABI = 1
+STREAMING_ABI = 2
 
 _MAX_LINE_CHARS = 1024 * 1024
 # ``<2.0>`` is one version token in the official grammar; a spaced
@@ -40,7 +41,16 @@ _TOKEN_RE = re.compile(r"\s+|;[^\r\n]*|<[0-9]+\.[0-9]+>|<=|>=|!=|==|[()\[\],<>]|
 # literal with digits on both sides of the point. Keeping this recognizer
 # narrower than Python's float syntax prevents the fast path from accepting a
 # query that the language authority rejects.
-_NUMBER_RE = re.compile(r"-?[0-9]+\.[0-9]+\Z")
+_DECIMAL = r"-?[0-9]+\.[0-9]+"
+_NUMBER_RE = re.compile(_DECIMAL)
+# Fuse two closed bounds only if both name the exact same scalar.
+_PAIR = (
+    r"\(>= (?P<variable>(?P<name>[A-Za-z][A-Za-z0-9_]*)\[(?P<indices>[0-9]+(?:,[0-9]+)*)\]) "
+    rf"(?P<lower>{_DECIMAL})\) \(<= (?P=variable) (?P<upper>{_DECIMAL})\)"
+)
+_BRANCH_PAIR = re.compile(_PAIR)
+_GLOBAL_PAIR = re.compile(rf"\(assert \(and {_PAIR}\)\)")
+_Bound: TypeAlias = tuple[str, tuple[int, ...], VNNLibComparator, str]
 # Narrower than the official identifier grammar on purpose: anything else
 # (and every grammar keyword) is left to the official parser to accept or
 # reject, so the fast path never accepts a query the authority rejects.
@@ -72,37 +82,33 @@ class _NotCanonicalError(Exception):
     """Signal that the official parser must own this query."""
 
 
-def _tokens(stream: TextIO) -> Iterator[str]:
-    """Yield tokens while retaining at most one bounded source line."""
-    while True:
-        line = stream.readline(_MAX_LINE_CHARS + 1)
-        if not line:
-            return
-        if len(line) > _MAX_LINE_CHARS:
-            raise _NotCanonicalError("source line exceeds streaming grammar limit")
-        position = 0
-        while position < len(line):
-            match = _TOKEN_RE.match(line, position)
-            if match is None:
-                raise _NotCanonicalError("unsupported lexical token")
-            token = match.group(0)
-            position = match.end()
-            if token.isspace() or token.startswith(";"):
-                continue
-            yield token
-
-
 class _TokenStream:
-    """Single-token lookahead over the bounded lexer."""
+    """Single-token lookahead retaining at most one bounded source line."""
 
-    def __init__(self, tokens: Iterator[str]) -> None:
-        self._tokens = tokens
+    def __init__(self, stream: TextIO) -> None:
+        self._stream = stream
+        self._line = ""
+        self._position = 0
         self._lookahead: str | None = None
 
     def peek(self) -> str | None:
-        """Return the next token without consuming it."""
-        if self._lookahead is None:
-            self._lookahead = next(self._tokens, None)
+        """Leave the cursor at the first non-comment token."""
+        while self._lookahead is None:
+            if self._position == len(self._line):
+                self._line = self._stream.readline(_MAX_LINE_CHARS + 1)
+                self._position = 0
+                if not self._line:
+                    return None
+                if len(self._line) > _MAX_LINE_CHARS:
+                    raise _NotCanonicalError("source line exceeds streaming grammar limit")
+            match = _TOKEN_RE.match(self._line, self._position)
+            if match is None:
+                raise _NotCanonicalError("unsupported lexical token")
+            token = match.group()
+            if token.isspace() or token.startswith(";"):
+                self._position = match.end()
+            else:
+                self._lookahead = token
         return self._lookahead
 
     def take(self) -> str:
@@ -110,8 +116,32 @@ class _TokenStream:
         token = self.peek()
         if token is None:
             raise _NotCanonicalError("unexpected end of file")
+        self._position += len(token)
         self._lookahead = None
         return token
+
+    def input_bounds(
+        self,
+        pattern: re.Pattern[str],
+        tensors: dict[str, VNNLibTensor],
+    ) -> Iterator[_Bound]:
+        """Consume complete pairs only where the enclosing grammar permits them."""
+        while self.peek() == "(":
+            pair = pattern.match(self._line, self._position)
+            if pair is None:
+                break
+            tensor = tensors.get(pair["name"])
+            if tensor is None or tensor.kind is not VNNLibTensorKind.INPUT:
+                break
+            lower, upper = pair["lower"], pair["upper"]
+            if not (math.isfinite(float(lower)) and math.isfinite(float(upper))):
+                raise _NotCanonicalError("non-finite numeric literal")
+            indices = tuple(map(int, pair["indices"].split(",")))
+            _check_indices(tensor, indices)
+            self._lookahead = None
+            self._position = pair.end()
+            yield tensor.name, indices, VNNLibComparator.GE, lower
+            yield tensor.name, indices, VNNLibComparator.LE, upper
 
     def expect(self, expected: str) -> None:
         """Consume one exact grammar token."""
@@ -191,9 +221,9 @@ def _network(tokens: _TokenStream) -> VNNLibNetwork:
     tokens.expect(")")
     inputs = tuple(tensor for tensor in tensors if tensor.kind is VNNLibTensorKind.INPUT)
     outputs = tuple(tensor for tensor in tensors if tensor.kind is VNNLibTensorKind.OUTPUT)
-    if len(inputs) != 1 or len(outputs) != 1 or len(tensors) != 2:
-        raise _NotCanonicalError("streaming grammar requires one input and one output")
-    if inputs[0].name == outputs[0].name:
+    if not inputs or len(outputs) != 1:
+        raise _NotCanonicalError("streaming grammar requires inputs and one output")
+    if len({tensor.name for tensor in tensors}) != len(tensors):
         raise _NotCanonicalError("tensor names must be unique")
     return VNNLibNetwork(name=name, inputs=inputs, hidden=(), outputs=outputs)
 
@@ -233,22 +263,22 @@ def _operand(
                 raise _NotCanonicalError("invalid tensor index list")
     else:
         tokens.take()
+    coordinates = tuple(indices)
+    _check_indices(tensor, coordinates)
+    return VNNLibVariable(tensor=tensor, indices=coordinates)
+
+
+def _check_indices(tensor: VNNLibTensor, indices: tuple[int, ...]) -> None:
     if len(indices) != len(tensor.shape) or any(
         index >= dimension for index, dimension in zip(indices, tensor.shape, strict=True)
     ):
         raise _NotCanonicalError("tensor index is outside its declaration")
-    return VNNLibVariable(tensor=tensor, indices=tuple(indices))
 
 
 def _comparison(
     tokens: _TokenStream,
     tensors: dict[str, VNNLibTensor],
-    input_name: str,
-) -> tuple[
-    tuple[str, tuple[int, ...], VNNLibComparator, str] | None,
-    VNNLibConstraint | None,
-    bool,
-]:
+) -> tuple[_Bound | None, VNNLibConstraint | None, bool]:
     tokens.expect("(")
     try:
         comparator = _COMPARATORS[tokens.take()]
@@ -265,7 +295,7 @@ def _comparison(
     else:
         raise _NotCanonicalError("comparison must relate one tensor scalar and one number")
     strict = comparator in {VNNLibComparator.LT, VNNLibComparator.GT}
-    if variable.tensor.name == input_name:
+    if variable.tensor.kind is VNNLibTensorKind.INPUT:
         if normalized is VNNLibComparator.NE:
             raise _NotCanonicalError("not-equal input bounds require the official parser")
         return (
@@ -276,30 +306,27 @@ def _comparison(
     return None, VNNLibConstraint(comparator=comparator, lhs=lhs, rhs=rhs), strict
 
 
-def _query(tokens: _TokenStream) -> VNNLibQuery:
-    """Parse the supported canonical streaming subset into one owned query."""
-    tokens.expect("(")
-    tokens.expect("vnnlib-version")
-    tokens.expect("<2.0>")
-    tokens.expect(")")
-    network = _network(tokens)
-    input_tensor = network.inputs[0]
-    tensors = {input_tensor.name: input_tensor, network.outputs[0].name: network.outputs[0]}
-
-    tokens.expect("(")
-    tokens.expect("assert")
+def _disjunction(
+    tokens: _TokenStream,
+    network: VNNLibNetwork,
+    tensors: dict[str, VNNLibTensor],
+) -> tuple[tuple[VNNLibBranch, ...], tuple[VNNLibInputDomain, ...], bool]:
+    """Keep each conjunction's input bounds local to its output constraints."""
     tokens.expect("(")
     tokens.expect("or")
-    branches: list[tuple[VNNLibConstraint, ...]] = []
+    branches: list[VNNLibBranch] = []
     domains: list[VNNLibInputDomain] = []
     has_strict = False
     while tokens.peek() == "(":
         tokens.take()
         tokens.expect("and")
-        bounds: list[tuple[str, tuple[int, ...], VNNLibComparator, str]] = []
+        bounds: list[_Bound] = []
         constraints: list[VNNLibConstraint] = []
-        while tokens.peek() == "(":
-            bound, constraint, strict = _comparison(tokens, tensors, input_tensor.name)
+        while True:
+            bounds.extend(tokens.input_bounds(_BRANCH_PAIR, tensors))
+            if tokens.peek() != "(":
+                break
+            bound, constraint, strict = _comparison(tokens, tensors)
             has_strict |= strict
             if bound is not None:
                 bounds.append(bound)
@@ -309,27 +336,51 @@ def _query(tokens: _TokenStream) -> VNNLibQuery:
         if not bounds or not constraints:
             raise _NotCanonicalError("each canonical branch requires input and output constraints")
         branches.append(tuple(constraints))
-        domains.append(_pack_input_domain((input_tensor,), bounds))
+        domains.append(_pack_input_domain(network.inputs, bounds))
     if not branches:
         raise _NotCanonicalError("canonical disjunction must contain at least one branch")
     tokens.expect(")")
+    return tuple(branches), tuple(domains), has_strict
+
+
+def _query(tokens: _TokenStream) -> VNNLibQuery:
+    """Parse the supported canonical streaming subset into one owned query."""
+    tokens.expect("(")
+    tokens.expect("vnnlib-version")
+    tokens.expect("<2.0>")
+    tokens.expect(")")
+    network = _network(tokens)
+    tensors = {t.name: t for t in (*network.inputs, *network.outputs)}
+    global_domain = _pack_input_domain(network.inputs, tokens.input_bounds(_GLOBAL_PAIR, tensors))
+    tokens.expect("(")
+    tokens.expect("assert")
+    branches: tuple[VNNLibBranch, ...]
+    domains: tuple[VNNLibInputDomain, ...]
+    if len(global_domain):
+        _, constraint, has_strict = _comparison(tokens, tensors)
+        if constraint is None:
+            raise _NotCanonicalError("expected an output comparison after global inputs")
+        branches = ((constraint,),)
+        domains = (_pack_input_domain(network.inputs, ()),)
+    else:
+        branches, domains, has_strict = _disjunction(tokens, network, tensors)
     tokens.expect(")")
     if tokens.peek() is not None:
         raise _NotCanonicalError("canonical query has trailing statements")
     return VNNLibQuery(
         version=VNNLibVersion(2, 0),
         networks=(network,),
-        branches=tuple(branches),
+        branches=branches,
         capabilities=VNNLibCapabilities(
             has_hidden=False,
             has_multiple_networks=False,
-            has_multiple_inputs=False,
+            has_multiple_inputs=len(network.inputs) > 1,
             has_multiple_outputs=False,
             has_nonlinear=False,
             has_strict_comparisons=has_strict,
         ),
-        global_input_domain=_pack_input_domain((input_tensor,), []),
-        branch_input_domains=tuple(domains),
+        global_input_domain=global_domain,
+        branch_input_domains=domains,
         parse_backend=VNNLibParseBackend.CANONICAL_STREAM,
     )
 
@@ -349,6 +400,6 @@ def try_parse_canonical_query(path: str | Path) -> VNNLibQuery | None:
     """Return a streamed query, or ``None`` when the official parser must run."""
     try:
         with _open_text(Path(path)) as stream:
-            return _query(_TokenStream(_tokens(stream)))
+            return _query(_TokenStream(stream))
     except _NotCanonicalError:
         return None

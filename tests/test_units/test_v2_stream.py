@@ -20,6 +20,62 @@ CANONICAL_QUERY = """; canonical NN4Sys-style query
 """
 
 
+MULTI_INPUT = """(vnnlib-version <2.0>)
+(declare-network f
+  (declare-input X real [1,2])
+  (declare-input Z float32 [1])
+  (declare-output Y real [1]))
+"""
+GLOBAL_BOX = """(assert (and (>= X[0,1] -0.0) (<= X[0,1] 0.12345678901234567890)))
+; Repeated coordinates remain separate assertions.
+(assert (and (>= Z[0] -1.25) (<= Z[0] 0.0)))
+(assert (and (>= X[0,1] 0.00) (<= X[0,1] 0.250)))
+(assert (> Y[0] 0.5))
+"""
+
+
+@pytest.mark.parametrize(
+    "assertions",
+    [
+        GLOBAL_BOX,
+        """(assert (or
+  (and (>= X[0,0] -1.0) (<= X[0,0] 0.0) (> Z[0] -0.5) (<= Y[0] 0.5))
+  (and (>= Y[0] 0.1) (<= Y[0] 0.9) (>= X[0,0] 0.0) (<= X[0,0] 1.00))))
+""",
+    ],
+    ids=["global", "branch"],
+)
+def test_paired_bounds_preserve_domains_literals_and_outputs(tmp_path, assertions):
+    text = MULTI_INPUT + assertions
+    source = tmp_path / "intervals.vnnlib.gz"
+    source.write_bytes(gzip.compress(text.encode()))
+
+    streamed = TorchVNNLIB.parse_query(source)
+    official = TorchVNNLIB.parse_query(lines=text.splitlines(keepends=True))
+
+    assert streamed.parse_backend is VNNLibParseBackend.CANONICAL_STREAM
+    assert replace(streamed, parse_backend=VNNLibParseBackend.OFFICIAL_AST) == official
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("X[0,1]", "X[0,2]"),
+        ("X[0,1]", "X[0]"),
+        ("Z[0]", "W[0]"),
+        ("Z[0]", "Y[0]"),
+        ("-1.25", "-1.25e0"),
+        ("(<= X[0,1]", "(<= X[0,0]"),
+        ("(assert (> Y[0] 0.5))", "(assert (> Y[0] 0.5)) (assert (< Y[0] 1.0))"),
+    ],
+)
+def test_incomplete_or_ambiguous_global_box_defers_to_official_parser(tmp_path, before, after):
+    source = tmp_path / "outside.vnnlib"
+    source.write_text(MULTI_INPUT + GLOBAL_BOX.replace(before, after), encoding="utf-8")
+
+    assert try_parse_canonical_query(source) is None
+
+
 def test_streamed_query_matches_official_owned_ir(tmp_path):
     source = tmp_path / "canonical.vnnlib"
     source.write_text(CANONICAL_QUERY, encoding="utf-8")

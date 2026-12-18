@@ -9,9 +9,9 @@ note: "Descriptive. Mirrors current code; update to follow code changes. < funct
 
 VNN-LIB package with a legacy tensor converter and a separate 2.0 query adapter.
 The legacy path has fast type-specific regex processors (Types 1-5) plus a
-general AST pipeline. The 2.0 path delegates syntax and type checking to the
-official parser, then immediately converts its AST into frozen package-owned
-values.
+general AST pipeline. The query adapter streams a narrow file grammar and
+delegates all other inputs to the official parser. Both paths produce the same
+immutable package-owned representation.
 
 ## Package Tree
 
@@ -20,6 +20,7 @@ src/torchvnnlib/
 ├── _torchvnnlib.py    # TorchVNNLIB class — entry point, dispatches to fast or AST path
 ├── _query.py          # Owned immutable VNN-LIB 2.0 query representation
 ├── _v2.py             # Official-parser adapter, version and gzip ingestion
+├── _v2_stream.py      # Canonical file grammar for global and branch-local bounds
 ├── _backend.py        # Backend ABC — abstracts torch/numpy ops (modify when: adding backend)
 ├── _to_tensor.py      # AST-to-tensor conversion (modify when: changing output format)
 ├── _ast/               # General parser — tokenize, parse, optimize, flatten
@@ -90,7 +91,7 @@ src/torchvnnlib/
                 └─► convert() → optional .pth/.npz files on disk
 
 .vnnlib 2.x / .vnnlib.gz
-    └─► official parser → `_v2.py` adapter → immutable `VNNLibQuery`
+    └─► _v2.py → canonical stream or official AST → immutable VNNLibQuery
 ```
 
 ## Conventions
