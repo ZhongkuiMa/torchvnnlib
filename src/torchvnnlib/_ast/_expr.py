@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from fractions import Fraction
 from typing import Literal
 
 __docformat__ = "restructuredtext"
@@ -79,7 +80,7 @@ class Cst(Expr):
 
     __slots__ = ("value",)
 
-    def __init__(self, value: float) -> None:
+    def __init__(self, value: float | Fraction) -> None:
         super().__init__()
         self.value = value
 

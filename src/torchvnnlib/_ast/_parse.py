@@ -4,9 +4,13 @@ __docformat__ = "restructuredtext"
 __all__ = ["parse"]
 
 import logging
+import math
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
+from functools import partial
 from typing import Final
 
 from torchvnnlib._ast._expr import Add, And, Cst, Div, Eq, Expr, Geq, Leq, Mul, Or, Sub, Var
@@ -30,10 +34,15 @@ OPS_MAP: Final[dict[str, tuple[type[Expr], bool]]] = {
 # input. Raised before Python's own RecursionError so users get a useful message
 # instead of a stack-frame dump.
 _MAX_PARSE_DEPTH: Final[int] = 500
+_MAX_DECIMAL_DIGITS: Final[int] = 4096
 
 
 def _parse_tokens_list(
-    tokens_list: list[deque[str]], verbose: bool = False, use_parallel: bool = True
+    tokens_list: list[deque[str]],
+    verbose: bool = False,
+    use_parallel: bool = True,
+    *,
+    exact: bool = False,
 ) -> list[Expr]:
     """Parse tokens with optional parallel processing.
 
@@ -45,16 +54,17 @@ def _parse_tokens_list(
     if verbose:
         _enable_verbose()
 
+    parse_one = partial(_parse_tokens, exact=exact)
     if not use_parallel:
         t = time.perf_counter()
-        exprs = [_parse_tokens(tokens) for tokens in tokens_list]
+        exprs = [parse_one(tokens) for tokens in tokens_list]
         if verbose:
             _logger.info(f"    - Parse tokens (sequential): {time.perf_counter() - t:.4f}s")
         return exprs
 
     t = time.perf_counter()
     with ThreadPoolExecutor() as executor:
-        exprs = list(executor.map(_parse_tokens, tokens_list))
+        exprs = list(executor.map(parse_one, tokens_list))
         if verbose:
             _logger.info(f"    - Parse tokens (parallel): {time.perf_counter() - t:.4f}s")
     return exprs
@@ -74,7 +84,30 @@ def _pop_closing_paren(tokens: deque[str], context: str) -> None:
         raise ValueError(f"Expected ')' after {context}, got {token!r}.")
 
 
-def _parse_expr(tokens: deque[str], depth: int) -> Expr:
+def _atom(token: str, *, exact: bool) -> Expr:
+    """Read numeric atoms before any algebra or deduplication can change their value."""
+    try:
+        value = float(token)
+    except ValueError:
+        return Var(token)
+    if not exact:
+        return Cst(value)
+    if not math.isfinite(value):
+        raise ValueError("Exact input requires finite literals within binary64 range")
+    try:
+        decimal = Decimal(token)
+    except InvalidOperation as error:
+        raise ValueError("Invalid decimal literal") from error
+    # Bound the power of ten before allocating its denominator. A short
+    # scientific literal can otherwise request an arbitrarily large integer.
+    if decimal.is_zero():
+        return Cst(Fraction(0))
+    if len(token) > _MAX_DECIMAL_DIGITS or decimal.adjusted() < -_MAX_DECIMAL_DIGITS:
+        raise ValueError("Exact decimal literal exceeds the precision limit")
+    return Cst(Fraction(decimal))
+
+
+def _parse_expr(tokens: deque[str], depth: int, *, exact: bool = False) -> Expr:
     """Parse one expression from ``tokens``.
 
     Uses ``deque.popleft`` (O(1)) for token consumption -- list-based pop is
@@ -97,7 +130,7 @@ def _parse_expr(tokens: deque[str], depth: int) -> Expr:
         op = _pop_token(tokens, "operator")
 
         if op == "assert":
-            expr = _parse_expr(tokens, depth + 1)
+            expr = _parse_expr(tokens, depth + 1, exact=exact)
             _pop_closing_paren(tokens, "assert expression")
             return expr
 
@@ -105,34 +138,26 @@ def _parse_expr(tokens: deque[str], depth: int) -> Expr:
         if op_info is not None:
             op_class, is_nary = op_info
 
-            if is_nary:
-                args = []
-                while tokens and tokens[0] != ")":
-                    args.append(_parse_expr(tokens, depth + 1))
-                _pop_closing_paren(tokens, f"{op} expression")
-                return op_class(args)  # type: ignore[call-arg]
             args = []
             while tokens and tokens[0] != ")":
-                args.append(_parse_expr(tokens, depth + 1))
+                args.append(_parse_expr(tokens, depth + 1, exact=exact))
             _pop_closing_paren(tokens, f"{op} expression")
+            if is_nary:
+                return op_class(args)  # type: ignore[call-arg]
             if op == "-" and len(args) == 1:
                 if isinstance(args[0], Cst):
                     return Cst(-args[0].value)
-                return Sub(Cst(0.0), args[0])
+                return Sub(Cst(Fraction(0) if exact else 0.0), args[0])
             if len(args) != 2:
                 expected = "one or two" if op == "-" else "two"
                 raise ValueError(f"Operator {op!r} expects {expected} operands, got {len(args)}.")
             return op_class(args[0], args[1])  # type: ignore[call-arg]
         raise ValueError(f"Unknown operator: {op}")
 
-    # Numeric literal first, then identifier.
-    try:
-        return Cst(float(tok))
-    except ValueError:
-        return Var(tok)
+    return _atom(tok, exact=exact)
 
 
-def _parse_tokens(tokens: deque[str], depth: int = 0) -> Expr:
+def _parse_tokens(tokens: deque[str], depth: int = 0, *, exact: bool = False) -> Expr:
     """Parse exactly one complete S-expression token stream.
 
     :param tokens: Tokens for one top-level S-expression.
@@ -140,7 +165,7 @@ def _parse_tokens(tokens: deque[str], depth: int = 0) -> Expr:
     :return: Root ``Expr`` of the parsed expression.
     :raises ValueError: On incomplete input or unconsumed trailing tokens.
     """
-    expr = _parse_expr(tokens, depth)
+    expr = _parse_expr(tokens, depth, exact=exact)
     if tokens:
         raise ValueError(f"Unexpected trailing tokens after VNN-LIB expression: {list(tokens)!r}")
     return expr
@@ -157,12 +182,19 @@ def _merge_all_exprs_as_and(exprs_list: list[Expr]) -> Expr:
     return And(exprs_list)
 
 
-def parse(tokens_list: list[deque[str]], verbose: bool = False, use_parallel: bool = True) -> Expr:
+def parse(
+    tokens_list: list[deque[str]],
+    verbose: bool = False,
+    use_parallel: bool = True,
+    *,
+    exact: bool = False,
+) -> Expr:
     """Parse a VNN-LIB token stream into an ``Expr`` tree.
 
     :param tokens_list: One deque of tokens per assertion line.
     :param verbose: Emit timing logs.
     :param use_parallel: Run per-line parses in a thread pool.
+    :param exact: Preserve finite decimal constants as rational numbers.
     :return: Root ``Expr`` of the parsed file (an ``And`` for multi-assert files).
     """
     if verbose:
@@ -172,7 +204,9 @@ def parse(tokens_list: list[deque[str]], verbose: bool = False, use_parallel: bo
     # racing with other threads (parallel parse, host application) corrupts a
     # process-wide setting. The :data:`_MAX_PARSE_DEPTH` soft cap rejects
     # adversarial nesting long before CPython's own limit is hit.
-    exprs_list = _parse_tokens_list(tokens_list, verbose=verbose, use_parallel=use_parallel)
+    exprs_list = _parse_tokens_list(
+        tokens_list, verbose=verbose, use_parallel=use_parallel, exact=exact
+    )
 
     t = time.perf_counter()
     expr = _merge_all_exprs_as_and(exprs_list)

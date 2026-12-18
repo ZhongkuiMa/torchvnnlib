@@ -28,7 +28,10 @@ __all__ = [
 ]
 
 import math
+from fractions import Fraction
 from typing import TYPE_CHECKING, Literal
+
+import numpy as np
 
 if TYPE_CHECKING:
     from torchvnnlib._backend import Backend, TensorLike
@@ -104,7 +107,7 @@ def normalize_neg_zero(tensor: TensorLike) -> TensorLike:
     :param tensor: Tensor mutated in place; returned for chaining.
     :return: The same ``tensor`` object after normalisation.
     """
-    tensor[tensor == 0.0] = 0.0
+    tensor[tensor == 0.0] = 0
     return tensor
 
 
@@ -149,7 +152,9 @@ def _check_row_var_index(row: TensorLike, idx: int) -> None:
     _check_var_index(idx, int(row.shape[0]) - 1)
 
 
-def apply_input_bound(input_bounds: TensorLike, idx: int, op: BoundOp, value: float) -> None:
+def apply_input_bound(
+    input_bounds: TensorLike, idx: int, op: BoundOp, value: float | Fraction
+) -> None:
     """Stamp one input-bound update into ``(n_inputs, 2)`` ``input_bounds``.
 
     Column 0 holds the lower bound, column 1 the upper bound. The tensor
@@ -162,15 +167,20 @@ def apply_input_bound(input_bounds: TensorLike, idx: int, op: BoundOp, value: fl
     :raises ValueError: If the tensor shape is invalid or ``idx`` is out of range.
     """
     _check_var_index(idx, _check_input_bounds_shape(input_bounds))
-    lower = float(input_bounds[idx, 0])
-    upper = float(input_bounds[idx, 1])
-    if op == "<=":
-        input_bounds[idx, 1] = value if math.isnan(upper) else min(upper, value)
-    elif op == ">=":
-        input_bounds[idx, 0] = value if math.isnan(lower) else max(lower, value)
-    else:  # "="
-        input_bounds[idx, 0] = value if math.isnan(lower) else max(lower, value)
-        input_bounds[idx, 1] = value if math.isnan(upper) else min(upper, value)
+    for column in (0, 1):
+        if (column == 0 and op == "<=") or (column == 1 and op == ">="):
+            continue
+        current = input_bounds[idx, column]
+        if not isinstance(current, Fraction):
+            current = float(current)
+        if not math.isnan(current) and (current >= value if column == 0 else current <= value):
+            continue
+        if isinstance(value, Fraction):
+            if not isinstance(input_bounds, np.ndarray) or input_bounds.dtype != object:
+                raise TypeError("Exact bounds require a rational accumulator")
+            input_bounds[idx, column] = value
+        else:
+            input_bounds[idx, column] = value
 
 
 def write_value_bound_row(row: TensorLike, idx: int, op: Literal["<=", ">="], value: float) -> None:

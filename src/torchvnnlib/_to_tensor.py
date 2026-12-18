@@ -14,6 +14,7 @@ __all__ = [
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 from functools import partial
 from typing import Final, cast
 
@@ -65,7 +66,7 @@ def convert_input_bounds(expr: And, n_inputs: int, backend: Backend) -> TensorLi
             input_bounds,
             idx,
             _INPUT_BOUND_OP[type(sub_expr)],  # type: ignore[arg-type]
-            float(sub_expr.right.value),
+            sub_expr.right.value,
         )
 
     validate_input_bounds(input_bounds, backend)
@@ -74,7 +75,7 @@ def convert_input_bounds(expr: And, n_inputs: int, backend: Backend) -> TensorLi
 
 
 def _update_constr_for_var(
-    constr: TensorLike, var: Var, y_dim: int, x_dim: int, coeff: float
+    constr: TensorLike, var: Var, y_dim: int, x_dim: int, coeff: float | Fraction
 ) -> None:
     """Update constraint accumulator for a variable with given coefficient.
 

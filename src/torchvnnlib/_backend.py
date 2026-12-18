@@ -5,7 +5,14 @@ that works with both PyTorch tensors and NumPy arrays.
 """
 
 __docformat__ = "restructuredtext"
-__all__ = ["Backend", "NumpyBackend", "TensorLike", "TorchBackend", "get_backend"]
+__all__ = [
+    "Backend",
+    "NumpyBackend",
+    "RationalBackend",
+    "TensorLike",
+    "TorchBackend",
+    "get_backend",
+]
 
 from abc import ABC, abstractmethod
 from functools import cache
@@ -337,6 +344,30 @@ class NumpyBackend(Backend):
     def file_extension(self) -> str:
         """Return ``".npz"`` for NumPy compressed archive files."""
         return ".npz"
+
+
+class RationalBackend(NumpyBackend):
+    """In-memory AST accumulators for integral and rational coefficients.
+
+    Only the missing-bound sentinel is a float. Input validation may
+    inspect finiteness in binary64 without replacing the exact endpoints.
+    """
+
+    def zeros(self, shape: tuple[int, ...], dtype: str = "float64") -> TensorLike:
+        """Start with integer zero so the first addition stays rational."""
+        return np.zeros(shape, dtype=object)
+
+    def full(self, shape: tuple[int, ...], fill_value: float, dtype: str = "float64") -> TensorLike:
+        """Allocate input slots that preserve exact values on assignment."""
+        return np.full(shape, fill_value, dtype=object)
+
+    def isnan(self, arr: TensorLike) -> TensorLike:
+        """Find unset input coordinates."""
+        return np.isnan(np.asarray(arr, dtype=np.float64))
+
+    def isfinite(self, arr: TensorLike) -> TensorLike:
+        """Check endpoint range without changing the source values."""
+        return np.isfinite(np.asarray(arr, dtype=np.float64))
 
 
 def get_backend(backend_name: Literal["torch", "numpy"] = "torch") -> Backend:

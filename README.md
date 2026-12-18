@@ -30,6 +30,13 @@ print(input_bounds.shape)          # (n_inputs, 2)
 print(len(output_constraints))     # inequality tensors
 ```
 
+Use `converter.parse("property.vnnlib", exact=True)` when the original decimal
+bounds or cancellations in a linear row matter. This call uses the canonical
+AST and returns NumPy object arrays of integers and `Fraction` values in the
+same layout. The default tensor API and `convert()` keep their floating-point
+behavior. Exact parsing rejects nonfinite values and limits literal length
+and negative decimal exponents to bound the size of intermediate integers.
+
 VNN-LIB 2.0 uses a separate API because named networks, shaped tensors, and
 general query expressions cannot be represented by the legacy tensor tuple:
 

@@ -6,6 +6,7 @@ fine-grained information, public API only, no deselected tests.
 """
 
 import tempfile
+from fractions import Fraction
 from itertools import permutations
 from pathlib import Path
 
@@ -13,6 +14,49 @@ import pytest
 import torch
 
 from torchvnnlib import TorchVNNLIB
+
+
+def test_exact_parse_preserves_decimal_bounds_and_affine_cancellation() -> None:
+    """Compare exact residuals before and after two kinds of cancellation."""
+    lines = """(declare-const X_0 Real)
+(declare-const Y_0 Real)
+(assert (>= X_0 -1.00000000000000001e-1))
+(assert (>= X_0 -1))
+(assert (<= X_0 0.1))
+(assert (<= Y_0 (+ (* 0.99999999999999999 Y_0) 1e-18)))
+(assert (<= Y_0 (+ 1e20 1 -1e20)))""".splitlines()
+    parser = TorchVNNLIB()
+    ((box, (rows,)),) = parser.parse(lines=lines, exact=True)[0]
+    assert box.tolist() == [[Fraction("-0.100000000000000001"), Fraction(1, 10)]]
+    assert rows.tolist() == [[Fraction("1e-18"), -Fraction("1e-17"), 0], [1, -1, 0]]
+    assert parser.conversion_stats[""]["output_format"] == "rational"
+    assert isinstance(parser.parse(lines=lines)[0][0][0], torch.Tensor)
+
+
+def test_exact_parse_preserves_distinct_bounds_in_the_same_float_bin() -> None:
+    """Keep both comparisons when decimal endpoints convert to the same float."""
+    lines = """(declare-const X_0 Real)
+(declare-const Y_0 Real)
+(assert (= X_0 1))
+(assert (or (and (>= Y_0 0.99999999999999999) (<= Y_0 1)) (and (<= Y_0 -2))))"""
+    ((_, (first, second)),) = TorchVNNLIB(output_format="numpy").parse(
+        lines=lines.splitlines(), exact=True
+    )[0]
+    assert first.tolist() == [[1, -1], [-Fraction("0.99999999999999999"), 1]]
+    assert second.tolist() == [[-2, -1]]
+
+
+@pytest.mark.parametrize("literal", ["1e-99999999", "1e99999999"])
+def test_exact_parse_bounds_work_before_expanding_large_powers(literal) -> None:
+    """Reject extreme exponents before creating an unbounded rational."""
+    lines = [
+        "(declare-const X_0 Real)",
+        "(declare-const Y_0 Real)",
+        "(assert (= X_0 1))",
+        f"(assert (<= Y_0 {literal}))",
+    ]
+    with pytest.raises(ValueError, match="Exact"):
+        TorchVNNLIB().parse(lines=lines, exact=True)
 
 
 def test_shared_bounds_intersect_each_input_alternative() -> None:

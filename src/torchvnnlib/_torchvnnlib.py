@@ -25,7 +25,7 @@ from torchvnnlib._ast import (
 from torchvnnlib._ast import (
     parse as parse_ast,
 )
-from torchvnnlib._backend import Backend, TensorLike, get_backend
+from torchvnnlib._backend import Backend, RationalBackend, TensorLike, get_backend
 from torchvnnlib._fast_type import (
     VNNLIBType,
     fast_detect_type,
@@ -75,7 +75,7 @@ class ConversionStats(TypedDict):
     :param time: Total conversion time in seconds.
     :param n_inputs: Number of input variables.
     :param n_outputs: Number of output variables.
-    :param output_format: Backend format (``"torch"`` or ``"numpy"``).
+    :param output_format: Tensor backend or ``"rational"`` for an exact parse.
     :param fallback_reason: Reason for AST fallback, if any.
     """
 
@@ -354,7 +354,7 @@ class TorchVNNLIB:
         return None
 
     def _process_ast(
-        self, lines: list[str], n_inputs: int, n_outputs: int
+        self, lines: list[str], n_inputs: int, n_outputs: int, *, exact: bool = False
     ) -> list[list[tuple[TensorLike, list[TensorLike]]]]:
         """Process using AST pipeline (tokenize, parse, optimize, flatten, convert)."""
         t = time.perf_counter()
@@ -362,7 +362,9 @@ class TorchVNNLIB:
         _logger.info(f"  Tokenization: {time.perf_counter() - t:.4f}s")
 
         t = time.perf_counter()
-        expr = parse_ast(tokens_list, verbose=self.verbose, use_parallel=self.use_parallel)
+        expr = parse_ast(
+            tokens_list, verbose=self.verbose, use_parallel=self.use_parallel, exact=exact
+        )
         if not isinstance(expr, And | Or):
             raise ValueError(f"Expected And or Or expression, got {type(expr).__name__}: {expr}")
         nary_expr = expr
@@ -383,7 +385,7 @@ class TorchVNNLIB:
             expr,
             n_inputs,
             n_outputs,
-            self.backend,
+            RationalBackend() if exact else self.backend,
             verbose=self.verbose,
             use_parallel=self.use_parallel,
         )
@@ -397,11 +399,15 @@ class TorchVNNLIB:
         vnnlib_path: str = "",
         *,
         lines: list[str] | None = None,
+        exact: bool = False,
     ) -> TensorProperties:
         """Parse VNN-LIB input into immutable tensor properties.
 
         :param vnnlib_path: Path to .vnnlib file (ignored when *lines* is provided).
         :param lines: In-memory VNNLIB lines (skip file read).
+        :param exact: Use the canonical AST with exact decimal arithmetic.
+            Return NumPy object arrays of integers and fractions instead of
+            the configured floating-point tensors. Applies only to this call.
         :return: OR groups containing ordered input and output tensor properties.
         """
         version = detect_version(vnnlib_path, lines=lines)
@@ -431,7 +437,7 @@ class TorchVNNLIB:
         detected_type = VNNLIBType.COMPLEX
         fallback_reason: str | None = None
 
-        if self.detect_fast_type:
+        if self.detect_fast_type and not exact:
             vnnlib_type = fast_detect_type(lines, verbose=self.verbose)
             detected_type = vnnlib_type
 
@@ -446,7 +452,7 @@ class TorchVNNLIB:
                 fallback_reason = "unsupported-fast-syntax"
 
         if not use_type_processor:
-            and_properties = self._process_ast(lines, n_inputs, n_outputs)
+            and_properties = self._process_ast(lines, n_inputs, n_outputs, exact=exact)
 
         if and_properties is None:
             raise RuntimeError(
@@ -461,7 +467,7 @@ class TorchVNNLIB:
             "time": total_time,
             "n_inputs": n_inputs,
             "n_outputs": n_outputs,
-            "output_format": self.output_format,
+            "output_format": "rational" if exact else self.output_format,
             "fallback_reason": fallback_reason,
         }
         return tuple(
