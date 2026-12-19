@@ -16,7 +16,7 @@ from torchvnnlib import TorchVNNLIB
 class TestEndToEndConversion:
     """Test complete end-to-end conversion workflows."""
 
-    def test_simple_type1_workflow(self):
+    def test_simple_type1_workflow(self, write_vnnlib):
         """Test simple TYPE1 conversion workflow."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -25,9 +25,7 @@ class TestEndToEndConversion:
 (assert (>= X_0 0.0))
 (assert (<= Y_0 0.5))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB(output_format="torch")
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -37,7 +35,7 @@ class TestEndToEndConversion:
             assert Path(output_path).exists()
             assert len(converter.conversion_stats) == 1
 
-    def test_type3_or_input_workflow(self):
+    def test_type3_or_input_workflow(self, write_vnnlib):
         """Test TYPE3 workflow with OR inputs."""
         # Using TYPE1 for now (simple bounds) - TYPE3 needs special AST handling
         vnnlib_content = """(declare-const X_0 Real)
@@ -47,9 +45,7 @@ class TestEndToEndConversion:
 (assert (>= X_0 0.0))
 (assert (<= Y_0 0.5))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -58,7 +54,7 @@ class TestEndToEndConversion:
 
             assert Path(output_path).exists()
 
-    def test_type4_dual_or_workflow(self):
+    def test_type4_dual_or_workflow(self, write_vnnlib):
         """Test TYPE4 workflow with OR in both inputs and outputs."""
         # Using TYPE1 for now (simple bounds) - TYPE4 needs special AST handling
         vnnlib_content = """(declare-const X_0 Real)
@@ -69,9 +65,7 @@ class TestEndToEndConversion:
 (assert (<= Y_0 0.5))
 (assert (>= Y_0 0.0))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -80,7 +74,7 @@ class TestEndToEndConversion:
 
             assert Path(output_path).exists()
 
-    def test_type5_top_level_or_workflow(self):
+    def test_type5_top_level_or_workflow(self, write_vnnlib):
         """Test TYPE5 workflow with top-level OR."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -88,9 +82,7 @@ class TestEndToEndConversion:
 (assert (or (and (>= X_0 0.0) (<= X_0 0.3) (<= Y_0 0.5))
             (and (>= X_0 0.7) (<= X_0 1.0) (>= Y_0 0.7))))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -99,7 +91,7 @@ class TestEndToEndConversion:
 
             assert Path(output_path).exists()
 
-    def test_multi_input_multi_output(self):
+    def test_multi_input_multi_output(self, write_vnnlib):
         """Test conversion with multiple inputs and outputs."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const X_1 Real)
@@ -115,9 +107,7 @@ class TestEndToEndConversion:
 (assert (<= Y_1 1.0))
 (assert (>= Y_1 0.0))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -139,7 +129,7 @@ class TestOutputFormats:
             pytest.param("numpy", ".npz", id="numpy"),
         ],
     )
-    def test_output_format(self, output_format, expected_extension):
+    def test_output_format(self, output_format, expected_extension, write_vnnlib):
         """Test output format produces correct file extension (STR2: merged pair)."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -148,9 +138,7 @@ class TestOutputFormats:
 (assert (>= X_0 0.0))
 (assert (<= Y_0 0.5))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB(output_format=output_format)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -164,7 +152,7 @@ class TestOutputFormats:
 class TestConversionWithOptions:
     """Test conversions with various options."""
 
-    def test_convert_with_verbose(self, capsys):
+    def test_convert_with_verbose(self, capsys, write_vnnlib):
         """Test conversion with verbose output."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -173,9 +161,7 @@ class TestConversionWithOptions:
 (assert (>= X_0 0.0))
 (assert (<= Y_0 0.5))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB(verbose=True)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -192,7 +178,7 @@ class TestConversionWithOptions:
             pytest.param(False, "disabled", id="disabled"),
         ],
     )
-    def test_convert_with_fast_type_config(self, detect_fast_type, scenario):
+    def test_convert_with_fast_type_config(self, detect_fast_type, scenario, write_vnnlib):
         """Test conversion with fast type detection configuration (STR2: merged pair)."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -201,9 +187,7 @@ class TestConversionWithOptions:
 (assert (>= X_0 0.0))
 (assert (<= Y_0 0.5))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB(detect_fast_type=detect_fast_type)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -248,11 +232,9 @@ class TestNegativeBounds:
             ),
         ],
     )
-    def test_negative_bounds(self, vnnlib_content, scenario):
+    def test_negative_bounds(self, vnnlib_content, scenario, write_vnnlib):
         """Test conversion with negative bounds (STR2: merged pair)."""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -265,7 +247,7 @@ class TestNegativeBounds:
 class TestScientificNotation:
     """Test conversions with scientific notation."""
 
-    def test_scientific_notation_bounds(self):
+    def test_scientific_notation_bounds(self, write_vnnlib):
         """Test conversion with scientific notation bounds."""
         vnnlib_content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -275,9 +257,7 @@ class TestScientificNotation:
 (assert (<= Y_0 1.0e-3))
 (assert (>= Y_0 2.3e-5))
 """
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-            f.write(vnnlib_content)
-            vnnlib_path = f.name
+        vnnlib_path = write_vnnlib(vnnlib_content)
 
         converter = TorchVNNLIB()
         with tempfile.TemporaryDirectory() as tmpdir:

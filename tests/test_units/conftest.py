@@ -1,8 +1,27 @@
 """Fixtures for unit tests in test_units directory."""
 
+from collections.abc import Callable, Iterator
+from itertools import count
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import pytest
 
 from torchvnnlib._backend import get_backend
+
+
+@pytest.fixture
+def write_vnnlib(tmp_path: Path) -> Iterator[Callable[[str], str]]:
+    """Own distinct input paths for one conversion test, including failed runs."""
+    with TemporaryDirectory(dir=tmp_path) as directory:
+        indices = count()
+
+        def write(content: str) -> str:
+            path = Path(directory) / f"query-{next(indices)}.vnnlib"
+            path.write_text(content, encoding="utf-8")
+            return str(path)
+
+        yield write
 
 
 @pytest.fixture(params=["torch", "numpy"])

@@ -100,7 +100,7 @@ def test_empty_input_alternative_cannot_be_ignored() -> None:
 
 
 @pytest.fixture
-def temp_vnnlib_simple():
+def temp_vnnlib_simple(write_vnnlib):
     """Create a simple TYPE1 VNN-LIB file."""
     content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -109,13 +109,11 @@ def temp_vnnlib_simple():
 (assert (>= X_0 0.0))
 (assert (<= Y_0 0.5))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 @pytest.fixture
-def temp_vnnlib_type2():
+def temp_vnnlib_type2(write_vnnlib):
     """Create a TYPE2 VNN-LIB file (simple inputs + OR outputs)."""
     content = """(declare-const X_0 Real)
 (declare-const Y_0 Real)
@@ -125,13 +123,11 @@ def temp_vnnlib_type2():
 (assert (>= X_0 0.0))
 (assert (or (and (>= Y_0 0.5) (<= Y_0 1.0)) (and (>= Y_1 0.0) (<= Y_1 0.3))))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 @pytest.fixture
-def temp_vnnlib_type3():
+def temp_vnnlib_type3(write_vnnlib):
     """Create a TYPE3-like VNN-LIB file (simple patterns for AST compatibility)."""
     # Use simple patterns that work with AST flattening when fast type detection is disabled
     content = """(declare-const X_0 Real)
@@ -142,13 +138,11 @@ def temp_vnnlib_type3():
 (assert (>= Y_0 0.0))
 (assert (<= Y_0 1.0))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 @pytest.fixture
-def temp_vnnlib_type4():
+def temp_vnnlib_type4(write_vnnlib):
     """Create a TYPE4-like VNN-LIB file (simple patterns for backward compatibility)."""
     # Use simple patterns that work with AST flattening when fast type detection is disabled
     content = """(declare-const X_0 Real)
@@ -159,13 +153,11 @@ def temp_vnnlib_type4():
 (assert (>= Y_0 0.0))
 (assert (<= Y_0 1.0))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 @pytest.fixture
-def temp_vnnlib_type3_or():
+def temp_vnnlib_type3_or(write_vnnlib):
     """Create a TYPE3 VNN-LIB file with OR input patterns (fast type detection only)."""
     # TYPE3: (or (and X_inputs)), has_simple_output=True
     content = """(declare-const X_0 Real)
@@ -175,13 +167,11 @@ def temp_vnnlib_type3_or():
 (assert (>= Y_0 0.0))
 (assert (<= Y_0 1.0))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 @pytest.fixture
-def temp_vnnlib_type4_or():
+def temp_vnnlib_type4_or(write_vnnlib):
     """Create a TYPE4 VNN-LIB file with OR input and output patterns (fast type detection only)."""
     # TYPE4: (or (and X_inputs)), (or (and Y_outputs))
     content = """(declare-const X_0 Real)
@@ -190,13 +180,11 @@ def temp_vnnlib_type4_or():
 (assert (or (and (>= X_0 0.0) (<= X_0 1.0))))
 (assert (or (and (>= Y_0 0.2) (<= Y_0 0.8))))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 @pytest.fixture
-def temp_vnnlib_type5():
+def temp_vnnlib_type5(write_vnnlib):
     """Create a TYPE5 VNN-LIB file (mixed OR with both X and Y)."""
     # TYPE5: (or (and with both X_0 and Y_0))
     content = """(declare-const X_0 Real)
@@ -204,9 +192,7 @@ def temp_vnnlib_type5():
 
 (assert (or (and (>= X_0 0.0) (<= X_0 1.0) (>= Y_0 0.2) (<= Y_0 0.8))))
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".vnnlib", delete=False) as f:
-        f.write(content)
-        return f.name
+    return write_vnnlib(content)
 
 
 class TestTorchVNNLIBInitialization:
