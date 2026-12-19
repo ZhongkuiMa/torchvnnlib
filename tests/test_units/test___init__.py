@@ -50,6 +50,7 @@ def test_query_only_import_does_not_load_torch() -> None:
         [
             sys.executable,
             "-I",
+            "-B",
             "-c",
             "import sys; import torchvnnlib; assert 'torch' not in sys.modules",
         ],
