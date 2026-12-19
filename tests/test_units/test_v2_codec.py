@@ -1,9 +1,11 @@
+import errno
 import json
 import multiprocessing
 
 import pytest
 
 import torchvnnlib._isolated as isolated_module
+import torchvnnlib._query_codec as codec
 from torchvnnlib import (
     TorchVNNLIB,
     VNNLibParseBackend,
@@ -38,6 +40,24 @@ def test_query_codec_round_trip_preserves_owned_ir(tmp_path):
 
     assert load_query(path, expected_source_sha256="abc") == query
     assert load_query(path).parse_backend is VNNLibParseBackend.OFFICIAL_AST
+
+
+def test_failed_query_write_keeps_the_previous_document_and_no_partial_file(tmp_path, monkeypatch):
+    query = TorchVNNLIB.parse_query(lines=QUERY.splitlines(keepends=True))
+    path = tmp_path / "query.json"
+    dump_query(query, path, source_sha256="old")
+    original = path.read_bytes()
+
+    def no_space(_fd):
+        raise OSError(errno.ENOSPC, "full volume")
+
+    monkeypatch.setattr(codec.os, "fsync", no_space)
+    with pytest.raises(OSError, match="full volume"):
+        dump_query(query, path, source_sha256="new")
+
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == original
+    assert load_query(path, expected_source_sha256="old") == query
 
 
 def test_query_codec_round_trip_preserves_branch_input_domains(tmp_path):
