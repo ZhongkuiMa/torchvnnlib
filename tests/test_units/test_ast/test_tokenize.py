@@ -55,6 +55,31 @@ class TestTokenizeBasic:
         # Third line is valid expression
         assert list(result[1]) == ["(", "-", "3", "1", ")"]
 
+    def test_merged_assertion_copies_at_most_linear_text(self):
+        """A long merged expression must not copy its suffix for every token."""
+        copied = 0
+
+        class CountedLine(str):
+            def __getitem__(self, key):
+                nonlocal copied
+                value = super().__getitem__(key)
+                if isinstance(key, slice):
+                    copied += len(value)
+                return value
+
+        line = CountedLine("(assert (or " + "(<= X_0 1) " * 512 + "))\t\u2003")
+        (tokens,) = tokenize([line])
+        term = ["(", "<=", "X_0", "1", ")"]
+        assert list(tokens) == ["(", "assert", "(", "or"] + term * 512 + [")", ")"]
+        assert copied <= len(line)
+
+    def test_invalid_suffix_reports_position_before_whitespace(self):
+        """Keep the previous token boundary when reporting a malformed suffix."""
+        prefix = " (<= X_0 1)"
+        message = f"^Invalid token at line 2, position {len(prefix)}: '@bad'$"
+        with pytest.raises(ValueError, match=message):
+            tokenize(["  ", prefix + " \t  @bad  "])
+
     def test_tokenize_returns_deques(self):
         """Test that tokenize returns list of deques."""
         lines = ["(+ 1 2)"]

@@ -47,10 +47,10 @@ def _tokenize_line(indexed_line: tuple[int, str]) -> deque[str] | None:
     tokens: list[str] = []
 
     while pos < len(line):
-        if line[pos:].isspace():
-            break
         match = TOKEN_PATTERN.match(line, pos)
         if not match:
+            if line[pos:].isspace():
+                break
             raise ValueError(
                 f"Invalid token at line {i + 1}, position {pos}: '{line[pos:].strip()}'"
             )
