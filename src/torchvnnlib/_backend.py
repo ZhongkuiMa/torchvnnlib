@@ -263,6 +263,24 @@ class TorchBackend(Backend):
         return ".pth"
 
 
+def _pack_unequal_arrays(value: Any) -> Any:
+    """Return an object array for a sequence of arrays that NumPy cannot stack.
+
+    :param value: Value to serialize.
+    :return: One object entry per array when shapes differ, otherwise *value*.
+    """
+    if (
+        not isinstance(value, (list, tuple))
+        or not all(isinstance(item, np.ndarray) for item in value)
+        or len({item.shape for item in value}) < 2
+    ):
+        return value
+    packed = np.empty(len(value), dtype=object)
+    for index, item in enumerate(value):
+        packed[index] = item
+    return packed
+
+
 class NumpyBackend(Backend):
     """NumPy backend implementation using ``np.ndarray``."""
 
@@ -330,10 +348,16 @@ class NumpyBackend(Backend):
     def save(self, data: dict[str, Any], file_path: str) -> None:
         """Serialize *data* to compressed ``.npz`` via ``np.savez_compressed``.
 
+        A sequence of arrays with equal shapes is stored as one stacked array.
+        Arrays with different shapes are stored as a one-dimensional object
+        array with one entry per array.
+
         :param data: Dictionary mapping names to arrays/values.
         :param file_path: Destination path (typically ``*.npz``).
         """
-        np.savez_compressed(file_path, **data)
+        np.savez_compressed(
+            file_path, **{name: _pack_unequal_arrays(value) for name, value in data.items()}
+        )
 
     @property
     def name(self) -> str:

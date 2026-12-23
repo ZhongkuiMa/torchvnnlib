@@ -10,6 +10,7 @@ from fractions import Fraction
 from itertools import permutations
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
@@ -44,6 +45,55 @@ def test_exact_parse_preserves_distinct_bounds_in_the_same_float_bin() -> None:
     )[0]
     assert first.tolist() == [[1, -1], [-Fraction("0.99999999999999999"), 1]]
     assert second.tolist() == [[-2, -1]]
+
+
+@pytest.mark.parametrize("use_parallel", [False, True])
+@pytest.mark.parametrize(
+    ("branches", "expected", "dtype"),
+    [
+        (
+            "(and (>= Y_0 Y_1)) (and (>= Y_0 Y_2))",
+            [[[0, 1, -1, 0]], [[0, 1, 0, -1]]],
+            np.float64,
+        ),
+        (
+            "(and (>= Y_0 Y_1)) (and (>= Y_0 Y_2) (>= Y_1 Y_2))",
+            [[[0, 1, -1, 0]], [[0, 1, 0, -1], [0, 0, 1, -1]]],
+            object,
+        ),
+        (
+            "(and (>= Y_0 Y_2) (>= Y_1 Y_2)) (and (>= Y_0 Y_1))",
+            [[[0, 1, 0, -1], [0, 0, 1, -1]], [[0, 1, -1, 0]]],
+            object,
+        ),
+    ],
+    ids=["equal", "short-first", "long-first"],
+)
+def test_numpy_conversion_round_trips_every_output_alternative(
+    tmp_path, branches, expected, dtype, use_parallel
+) -> None:
+    """Keep all rows when OR branches have equal or different row counts."""
+    source = tmp_path / "property.vnnlib"
+    source.write_text(
+        f"""(declare-const X_0 Real)
+(declare-const Y_0 Real)
+(declare-const Y_1 Real)
+(declare-const Y_2 Real)
+(assert (>= X_0 0))
+(assert (<= X_0 1))
+(assert (or {branches}))
+""",
+        encoding="utf-8",
+    )
+    target = tmp_path / "output"
+    TorchVNNLIB(output_format="numpy", use_parallel=use_parallel).convert(str(source), str(target))
+    (path,) = target.rglob("*.npz")
+    with np.load(path, allow_pickle=True) as saved:
+        assert set(saved.files) == {"input", "output"}
+        assert saved["input"].tolist() == [[0, 1]]
+        output = saved["output"]
+    assert output.dtype == dtype
+    assert [rows.tolist() for rows in output] == expected
 
 
 @pytest.mark.parametrize("literal", ["1e-99999999", "1e99999999"])
