@@ -7,7 +7,7 @@ or NumPy array representations for neural network verification.
 """
 
 __docformat__ = "restructuredtext"
-__version__ = "2026.12.2"
+__version__ = "2026.12.3"
 __all__ = [
     "TensorProperties",
     "TensorProperty",
